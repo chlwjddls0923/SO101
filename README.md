@@ -97,3 +97,10 @@ cp -R configs/calibration/robots configs/calibration/teleoperators ~/.cache/hugg
 bash scripts/train_all.sh "C0 C1" "0 1 2"                    # 조건 x 시드 순차 학습
 ```
 결과 요약: [results/b4_bc_ppo.md](results/b4_bc_ppo.md)
+
+### 5. 시뮬 평가 (B-5)
+
+```bash
+.venv/bin/python scripts/eval_sim.py --conds C0 C1 C2 --episodes 200   # -> results/sim_eval.csv, sim_eval_episodes.csv
+```
+평가 환경은 C0, C2(실측 분포)이고 C1은 참고용. C2 설정이 비어 있으면 그 환경과 C2 정책은 건너뛴다. 요약: [results/sim_eval.md](results/sim_eval.md)
