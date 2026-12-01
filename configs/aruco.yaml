@@ -1,0 +1,13 @@
+# ArUco 물체 검출 / 카메라 외부 보정 설정 (2026-12-01 결정: ArUco)
+dictionary: DICT_4X4_50
+cube_marker:   {id: 1, size_m: 0.020}        # 큐브(2.5 cm) 윗면 가운데. 마커 중심 = 큐브 윗면 중심
+ref_marker:    {id: 0, size_m: 0.050,        # 테이블 기준 마커 (외부 보정)
+                center_xy_m: [0.20, -0.17],  # 로봇 베이스 좌표 (sim과 같은 좌표계)
+                up_along_robot: "+x"}        # 인쇄된 마커의 위쪽(화살표)이 로봇 +x(정면)를 향하게 붙인다. OpenCV 마커 좌표: +y = 위쪽 -> 로봇 +x, +x = 오른쪽 -> 로봇 -y
+charuco:       {squares_x: 5, squares_y: 7, square_m: 0.030, marker_m: 0.022, first_id: 10}  # 렌즈(내부) 보정용
+cube_center_below_top_m: 0.0125              # 검출된 윗면 중심에서 큐브 중심까지 (큐브 반 변)
+camera:
+  index: 0                                   # TBD: 실제 설치 후 lerobot-find-cameras opencv 로 확인
+  width: 1280
+  height: 720
+  intrinsics_file: configs/camera/intrinsics.yaml   # scripts/calib_camera.py 결과 (아직 없음)

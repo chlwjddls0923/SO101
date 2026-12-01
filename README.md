@@ -120,3 +120,16 @@ bash scripts/train_all.sh "C0 C1" "0 1 2"                    # 조건 x 시드 �
 .venv/bin/python scripts/replay_compare.py --real --speed 0.25 --traj sine_seq   # 실물 첫 실행: 큐브 없이 25%
 .venv/bin/python scripts/replay_compare.py --real --speed 0.5             # 이후 50%
 ```
+
+### 6-0. 물체 검출 준비: ArUco (B-6)
+
+- 규격: `configs/aruco.yaml` (DICT_4X4_50, 큐브 id 1 / 2.0 cm, 테이블 기준 id 0 / 5.0 cm, ChArUco 5x7 칸 3 cm)
+- 인쇄: `docs/aruco/markers_A4.pdf`, `docs/aruco/charuco_A4.pdf` (실제 크기 100%로 인쇄, 페이지의 5 cm 눈금으로 확인)
+- 배치 좌표(테이프 표시): [docs/workspace_layout.md](docs/workspace_layout.md)
+- macOS 카메라 권한: 시스템 설정 → 개인정보 보호 및 보안 → 카메라 → 스크립트를 실행하는 앱(Visual Studio Code 또는 터미널) 허용
+
+```bash
+.venv/bin/python scripts/make_aruco_sheets.py                    # 인쇄용 PDF 다시 만들기
+.venv/bin/python scripts/calib_camera.py --camera 0 --seconds 40  # 렌즈 보정 -> configs/camera/intrinsics.yaml
+.venv/bin/python scripts/aruco_check.py --camera 0 --frames 300 --save results/aruco_check_cam0.json   # 검출률, 흔들림(mm)
+```
