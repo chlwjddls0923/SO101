@@ -127,7 +127,7 @@ def main():
     ap.add_argument("--allow-load", action="store_true")
     ap.add_argument("--tag", default="run2", help="저장 이름 (화면 data/calib_place/{tag}/, 결과 results/place_calib_partial_{tag}.json)")
     ap.add_argument("--regrasp", choices=["user", "robot"], default=None,
-                    help="다음 위치로 갈 때 상자를 다시 쥐는 방법. user(실물 기본): 홈에서 사람이 집게에 다시 넣음, robot(시뮬 기본): 로봇이 바닥에서 집음 "
+                    help="다음 위치로 갈 때 상자를 다시 쥐는 방법. robot(기본): 놓은 자리에서 로봇이 다시 집음, user: 홈에서 사람이 집게에 다시 넣음 "
                          "(2026-12-02 실물에서 로봇 다시 집기 중 상자가 앞으로 넘어질 뻔함)")
     args = ap.parse_args()
     if args.real and not args.allow_load and busy_processes():
@@ -138,7 +138,7 @@ def main():
     FRAME_DIR = PROJECT_ROOT / "data/calib_place" / TAG
     if real and (PROJECT_ROOT / f"results/place_calib_partial_{TAG}.json").exists():
         raise SystemExit(f"results/place_calib_partial_{TAG}.json이 이미 있습니다. 다른 --tag를 쓰세요 (덮어쓰지 않음)")
-    regrasp = args.regrasp or ("user" if real else "robot")
+    regrasp = args.regrasp or "robot"   # 받침대 고정 후 로봇이 다시 집기 (2026-12-02 사용자 요청). 첫 쥐기만 사람이 넣음
     if not real and regrasp == "user":
         raise SystemExit("시뮬에서는 사람이 넣는 단계를 흉내 낼 수 없습니다. --regrasp robot으로 검증하세요")
     arm = RealArm(sim=not real, speed_scale=args.speed)
@@ -283,8 +283,15 @@ def main():
                 rx, ry = float(p_rel[0]), float(p_rel[1])
                 z_hov = pl.hover_z(rx, ry)
                 q = pl.q_at(rx, ry, z_hov, GRIP_OPEN, q_rel)
-                arm.move_to(q, hz=HZ)
-                q = pl.descend(rx, ry, z_hov, pl.rest_z, GRIP_OPEN, q)
+                arm.move_to(q, hz=HZ, settle=SETTLE)
+                q = pl.descend(rx, ry, z_hov, pl.rest_z + 0.02, GRIP_OPEN, q)
+                sp = arm.speed_scale
+                arm.speed_scale = sp * 0.4          # 마지막 2 cm는 천천히 (상자를 밀지 않게)
+                try:
+                    q = pl.q_at(rx, ry, pl.rest_z, GRIP_OPEN, q)
+                    arm.move_to(q, hz=HZ)
+                finally:
+                    arm.speed_scale = sp
                 hold = arm.grip_on_object(q)
                 if hold is None:
                     raise RuntimeError(f"[{i}] 다시 집기 실패(상자 없음). 중단합니다.")
