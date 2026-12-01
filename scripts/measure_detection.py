@@ -70,7 +70,8 @@ def main():
         for p, yw in zip(P, yaws):
             frames.append({"pos_id": pid, "target_x": x, "target_y": y, "det_x": p[0], "det_y": p[1], "det_z": p[2], "det_yaw": yw})
         place_err = (P.mean(0)[:2] - [x, y]) * 1000
-        dyaw = float(np.degrees((np.mean(yaws) - ov.target_yaw(x, y) + np.pi) % (2 * np.pi) - np.pi))
+        ym = float(np.angle(np.mean(np.exp(2j * np.array(yaws)))) / 2)   # 180도 단위 원형 평균
+        dyaw = float(np.degrees((ym - ov.target_yaw(x, y) + np.pi / 2) % np.pi - np.pi / 2))
         places.append({"pos_id": pid, "detected": len(P), "missed": miss, "jitter_std_mm": (P.std(0) * 1000).round(3).tolist(),
                        "place_err_mm": place_err.round(2).tolist(), "place_err_yaw_deg": round(dyaw, 2),
                        "mean_z_mm": float(P.mean(0)[2] * 1000)})

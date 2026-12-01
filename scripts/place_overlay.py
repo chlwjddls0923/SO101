@@ -55,7 +55,8 @@ class Overlay:
         if det_xyz is None:
             return None, None, False
         d = (np.asarray(det_xyz[:2]) - [x, y]) * 1000
-        dyaw = np.degrees((det_yaw - self.target_yaw(x, y) + np.pi) % (2 * np.pi) - np.pi)
+        # 상자는 180도 돌려도 같은 모양이라 180도 단위로 판정 (로고가 반대쪽이어도 됨)
+        dyaw = np.degrees((det_yaw - self.target_yaw(x, y) + np.pi / 2) % np.pi - np.pi / 2)
         ok = bool(np.all(np.abs(d) <= TOL_XY_M * 1000) and abs(dyaw) <= TOL_YAW_DEG)
         return d, dyaw, ok
 
