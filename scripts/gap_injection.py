@@ -49,21 +49,30 @@ for v in (0.5, 1.5):
     FACTORS.append(("friction_scale", "물체 마찰 배율", v, {"friction_scale": {"type": "constant", "value": v, "unit": "scale"}}))
 
 
+# 조합 주입: 실측 수준의 원인을 함께 넣음 (효과가 더해지는지)
+COMBOS = [("base", "기준 (주입 없음)", "-", {}),
+          ("bias+delay", "편향 2.5 mm + 지연 66 ms", "-", {"obs_bias": xy_only(2.5), "control_delay": {"type": "constant", "value": 66.0, "unit": "ms"}}),
+          ("bias+offset", "편향 2.5 mm + 관절 오프셋 0.5도", "-", {"obs_bias": xy_only(2.5), "joint_offset": nrm(0.5, "deg")}),
+          ("delay+offset", "지연 66 ms + 관절 오프셋 0.5도", "-", {"control_delay": {"type": "constant", "value": 66.0, "unit": "ms"}, "joint_offset": nrm(0.5, "deg")}),
+          ("all3", "편향 2.5 mm + 지연 66 ms + 오프셋 0.5도", "-", {"obs_bias": xy_only(2.5), "control_delay": {"type": "constant", "value": 66.0, "unit": "ms"}, "joint_offset": nrm(0.5, "deg")})]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--conds", nargs="+", default=["BCcond_C0raw", "BCcond_C0sysid", "BCcond_C1"])
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--tag", default="")
     ap.add_argument("--summarize", action="store_true")
+    ap.add_argument("--combos", action="store_true", help="하나씩 대신 조합(COMBOS) 주입")
     args = ap.parse_args()
     out = PROJECT_ROOT / "results"
     if args.summarize:
-        return summarize(out)
+        return summarize(out, "gap_injection_combo_" if args.combos else "gap_injection_")
     positions = [(p["x"], p["y"]) for p in load_yaml("configs/eval_positions.yaml")["positions"]]
     rows = []
     for cond in args.conds:
         pols = [(d.name, PolicyRunner(d)) for d in checkpoint_dirs(cond)]
-        for key, label, level, params in FACTORS:
+        for key, label, level, params in (COMBOS if args.combos else FACTORS):
             cfg = {"name": "C0", "params": {}} if not params else {"name": f"inject_{key}", "params": params}
             env = SO101PickPlaceEnv(cfg, task_config="configs/task.yaml")
             for seed, pol in pols:
@@ -79,12 +88,14 @@ def main():
                 rows.append({"cond": cond, "seed": seed, "factor": key, "label": label, "level": level, "n": n, "successes": s, "success_rate": s / n})
             g = [r["success_rate"] for r in rows if r["cond"] == cond and r["factor"] == key and r["level"] == level]
             print(f"{cond} {key} {level}: 중앙값 {np.median(g):.3f} (최소 {min(g):.2f} ~ 최대 {max(g):.2f})", flush=True)
-        pd.DataFrame(rows).to_csv(out / f"gap_injection{args.tag}.csv", index=False)
+        pd.DataFrame(rows).to_csv(out / f"gap_injection{'_combo' if args.combos else ''}{args.tag}.csv", index=False)
 
 
-def summarize(out):
-    d = pd.concat([pd.read_csv(f) for f in sorted(out.glob("gap_injection_*.csv"))])
-    d.to_csv(out / "gap_injection.csv", index=False)
+def summarize(out, prefix="gap_injection_"):
+    files = [f for f in sorted(out.glob(f"{prefix}*.csv")) if prefix != "gap_injection_" or "combo" not in f.name]
+    d = pd.concat([pd.read_csv(f) for f in files])
+    name = prefix.rstrip("_")
+    d.to_csv(out / f"{name}.csv", index=False)
     conds = list(dict.fromkeys(d.cond))
     lines = ["# gap 주입 실험 (시뮬)", "",
              "기준 환경 = 정합 동역학(configs/task.yaml), DR 없음. 한 번에 한 항목만 넣음. 값 = 정책 시드별 성공률의 중앙값 (최소~최대), "
@@ -96,7 +107,7 @@ def summarize(out):
             x = g[g.cond == c].success_rate
             cells.append(f"{x.median():.2f} ({x.min():.2f}~{x.max():.2f})" if len(x) else "-")
         lines.append(f"| {label} | {level} | " + " | ".join(cells) + " |")
-    (out / "gap_injection.md").write_text("\n".join(lines) + "\n")
+    (out / f"{name}.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
 
