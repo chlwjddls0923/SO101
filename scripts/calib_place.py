@@ -40,6 +40,7 @@ HZ = 30.0
 TARGETS = [(0.16, -0.08), (0.16, 0.0), (0.16, 0.08), (0.195, 0.08), (0.195, 0.0), (0.195, -0.08),
            (0.24, -0.08), (0.24, 0.0), (0.24, 0.08)]   # 평가 격자(x 0.15~0.24, y -0.08~0.08)를 덮는 3x3, 뱀 순서. 가까운 줄은 0.16 (0.15 가운데는 경유 4.5 cm까지만 닿음)
 HOVER = 0.06
+SETTLE = 0.2      # 경유점 도착 후 대기 (s). 놓기 직전과 검출 직전만 1초
 RELEASE_GAP = 0.003
 GRIP_OPEN = 1.0
 
@@ -79,11 +80,12 @@ class Planner:
                 continue
         raise RuntimeError(f"({x}, {y}) 위 4.5 cm에도 관절 한계 안에서 닿지 못합니다")
 
-    def descend(self, x, y, z_from, z_to, grip, q):
-        """거의 수직 하강/상승 (경유점 3개)."""
-        for z in np.linspace(z_from, z_to, 4)[1:]:
+    def descend(self, x, y, z_from, z_to, grip, q, settle_last: float = SETTLE):
+        """거의 수직 하강/상승 (경유점 3개). 중간 경유점은 짧게 쉬고 마지막만 settle_last."""
+        zs = np.linspace(z_from, z_to, 4)[1:]
+        for k, z in enumerate(zs):
             q = self.q_at(x, y, z, grip, q)
-            self.arm.move_to(q, hz=HZ)
+            self.arm.move_to(q, hz=HZ, settle=settle_last if k == len(zs) - 1 else SETTLE)
         return q
 
 
@@ -204,10 +206,10 @@ def main():
             for i, (x, y) in enumerate(TARGETS):
                 z_hov = hov[(x, y)]
                 q = pl.q_at(x, y, z_hov, hold, q)
-                arm.move_to(q, hz=HZ)
+                arm.move_to(q, hz=HZ, settle=SETTLE)
                 # 마지막 하강은 더 느리게 (상자가 흔들리지 않게)
                 q = pl.q_at(x, y, z_rel + 0.02, hold, q)
-                arm.move_to(q, hz=HZ)
+                arm.move_to(q, hz=HZ, settle=SETTLE)
                 sp = arm.speed_scale
                 arm.speed_scale = sp * 0.4
                 try:
@@ -217,14 +219,13 @@ def main():
                     arm.speed_scale = sp
                 q_rel = arm.read_q()
                 p_rel = arm.grasp_point(q_rel)
-                arm.move_to(np.append(q[:5], GRIP_OPEN), hz=HZ)            # 놓기
+                arm.move_to(np.append(q[:5], GRIP_OPEN), hz=HZ, settle=0.5)   # 놓기
                 q = pl.descend(x, y, z_rel, z_hov, GRIP_OPEN, np.append(q[:5], GRIP_OPEN))
-                arm.move_to(q_open, hz=HZ)                                 # 홈으로
+                arm.move_to(q_open, hz=HZ, settle=SETTLE)                  # 홈으로
                 # 홈 자세의 팔(손목 x 14~27 cm, 높이 15~25 cm)이 상자 위를 가리므로, 상자 반대쪽으로 팬을 80도 돌려 비킴
                 q_aside = q_open.copy()
                 q_aside[0] = np.deg2rad(-80.0) if y <= 0 else np.deg2rad(80.0)   # 팬 -80 -> 집게 y +22 cm (왼쪽), +80 -> y -22 cm
-                arm.move_to(np.clip(q_aside, arm.q_lo, arm.q_hi), hz=HZ)
-                time.sleep(0.5 if real else 0)
+                arm.move_to(np.clip(q_aside, arm.q_lo, arm.q_hi), hz=HZ, settle=1.0)   # 검출 전 정지
                 cs, inl = [], []
                 for _ in range(args.frames):
                     if real:
@@ -251,7 +252,7 @@ def main():
                 print(f"[{i}] ({x * 100:.1f}, {y * 100:+.1f}) cm: 검출 {len(cs)}/{args.frames}, 놓은 파지점 {np.round(p_rel * 100, 2).tolist()} cm", flush=True)
                 if i == len(TARGETS) - 1:
                     break
-                arm.move_to(q_open, hz=HZ)                                 # 다시 홈 (다음 쥐기)
+                arm.move_to(q_open, hz=HZ, settle=SETTLE)                  # 다시 홈 (다음 쥐기)
                 save_partial(rows, real)
                 if regrasp == "user":
                     hold = user_insert(False)

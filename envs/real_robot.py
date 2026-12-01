@@ -226,8 +226,9 @@ class RealArm:
         self.last_cmd = q
         return q
 
-    def move_to(self, q_goal: np.ndarray, hz: float = 30.0, tol: float = np.deg2rad(1.0), timeout: float = 30.0):
-        """속도 제한 안에서 q_goal까지 천천히 이동."""
+    def move_to(self, q_goal: np.ndarray, hz: float = 30.0, tol: float = np.deg2rad(1.0), timeout: float = 30.0,
+                settle: float = 1.0):
+        """속도 제한 안에서 q_goal까지 천천히 이동. 도착 후 settle초 대기 (경유점은 짧게)."""
         dt = 1.0 / hz
         t_end = time.time() + timeout
         while time.time() < t_end:
@@ -237,7 +238,7 @@ class RealArm:
                 break
             if not self.sim:
                 time.sleep(max(0.0, dt - (time.time() - t0)))
-        for _ in range(int(hz)):            # 도착 후 1초 대기
+        for _ in range(int(round(hz * settle))):   # 도착 후 대기
             if not self.sim:
                 time.sleep(dt)
             else:
