@@ -1,0 +1,16 @@
+# 실물 로봇 설정 (4-6). 포트는 2026-12-01 케이블 분리로 확인함 (Mac 기준, 다른 PC에서는 lerobot-find-port로 다시 확인)
+calibration_dir: configs/calibration   # 팀 공용 캘리브레이션 (아래 README 안내 참고)
+follower:
+  port: /dev/tty.usbmodem5B901513581
+  id: soreal_follower     # 2026-12-01 새로 캘리브레이션. configs/calibration/robots/so_follower/soreal_follower.json
+leader:
+  port: /dev/tty.usbmodem5B910263121   # 주제 B에서는 사용하지 않음
+  id: soreal_leader       # configs/calibration/teleoperators/so_leader/soreal_leader.json
+safety:
+  speed_scale: 0.5        # TBD 처음 실행 [50]%
+  max_joint_vel_deg_s: 60 # 임시 기본값
+  workspace_radius_m: 0.35
+  min_ee_height_m: 0.005
+  stop_key: space         # 즉시 정지 키
+camera:
+  detector: hsv           # TBD [HSV 색 검출 또는 ArUco, 팀 결정]

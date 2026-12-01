@@ -43,3 +43,28 @@ python3.11 -m venv .venv
 ```
 - 조건 선택: `SO101PickPlaceEnv("configs/dr/c1_guess.yaml")`. 작업/보상/판정 기준은 `configs/task.yaml`.
 - `configs/dr/c2_measured.yaml`은 주제 A 데이터가 들어오기 전까지 비어 있고, 그 상태로 C2를 쓰면 오류를 낸다.
+
+### 캘리브레이션 (B-calib)
+
+팀 공용 캘리브레이션 파일은 `configs/calibration/`에 있으며, 사용하려면 `~/.cache/huggingface/lerobot/calibration/robots/` 아래로 복사한다.
+(리더 파일은 `.../calibration/teleoperators/` 아래)
+
+```bash
+mkdir -p ~/.cache/huggingface/lerobot/calibration
+cp -R configs/calibration/robots configs/calibration/teleoperators ~/.cache/huggingface/lerobot/calibration/
+```
+
+| 팔 | id | 포트 (이 Mac) | 파일 |
+|---|---|---|---|
+| 팔로워 | `soreal_follower` | `/dev/tty.usbmodem5B901513581` | `configs/calibration/robots/so_follower/soreal_follower.json` |
+| 리더 | `soreal_leader` | `/dev/tty.usbmodem5B910263121` | `configs/calibration/teleoperators/so_leader/soreal_leader.json` |
+
+- 2026-12-01에 새로 캘리브레이션했다(기존 파일 없음). 이전에 다른 캘리브레이션으로 수집한 데이터와는 관절 기준이 다를 수 있다.
+- 다시 캘리브레이션할 때 주의: "middle" 자세는 모양이 아니라 **각 관절의 양 끝 사이 가운데**다.
+  한쪽 끝 근처에서 시작하면 범위 기록 중 값이 0/4095를 넘어가 잘못 저장된다(MIN 0 또는 MAX 4095가 보이면 Ctrl+C 후 다시).
+- 포트 찾기: `.venv/bin/lerobot-find-port`
+- 다시 캘리브레이션:
+  ```bash
+  .venv/bin/lerobot-calibrate --robot.type=so101_follower --robot.port=<팔로워 포트> --robot.id=soreal_follower
+  .venv/bin/lerobot-calibrate --teleop.type=so101_leader --teleop.port=<리더 포트> --teleop.id=soreal_leader
+  ```
