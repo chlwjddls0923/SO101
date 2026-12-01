@@ -110,12 +110,15 @@ bash scripts/train_all.sh "C0 C1" "0 1 2"                    # 조건 x 시드 �
 bash scripts/train_all.sh "C0sysid C1 C0raw" "0 1 2 3 4"
 ```
 
-#### 대안: 조건별 BC (12/3까지 PPO가 BC를 넘지 못하면)
+#### 주 비교: 조건별 BC (2026-12-01 결정. BC+PPO는 보조 결과)
 
 ```bash
 .venv/bin/python scripts/collect_demos_cond.py --cond C1 --n-success 2900   # 조건 환경의 IK 성공 시연만 -> data/demos/C1_ik_success.npz
-.venv/bin/python scripts/train_bc.py --demos data/demos/C1_ik_success.npz --out checkpoints/BCcond_C1
+.venv/bin/python scripts/train_bc.py --demos data/demos/C1_ik_success.npz --out checkpoints/BCcond_C1/seed0 --seed 0
+bash scripts/run_cond_bc.sh "C0raw C0sysid C1" 2900          # 위 과정 전체: 수집 -> BC 시드 5개 -> 평가 (results/sim_eval_bccond.csv)
+.venv/bin/python scripts/analyze_selection_bias.py --cond C1  # 성공 시연의 선택 편향 확인
 ```
+결과: [results/cond_bc.md](results/cond_bc.md), 한계 모음: [docs/limitations.md](docs/limitations.md)
 
 ### 5. 시뮬 평가 (B-5)
 
