@@ -90,8 +90,10 @@ class RealArm:
             b = self.jm.sign[i] * np.deg2rad(half) + self.jm.offset[i]
             jid = self.fk_model.joint(n).id
             slo, shi = self.fk_model.jnt_range[jid]
-            lo.append(max(min(a, b), slo) + m)
-            hi.append(min(max(a, b), shi) - m)
+            # 여유 m은 물리적 한계(캘리브레이션 범위)에만 적용. 시뮬 범위는 정책이 학습한 범위라 그대로 둔다
+            # (2026-12-02: 손목 굽힘이 min(102-5, 95) 대신 95-5=90으로 잘려 평가 위치에서 수직 접근이 안 되던 문제)
+            lo.append(max(min(a, b) + m, slo))
+            hi.append(min(max(a, b) - m, shi))
         gs = self.jm.g_sim
         lo.append(max(min(gs), self.fk_model.jnt_range[self.fk_model.joint("gripper").id][0]))
         hi.append(min(max(gs), self.fk_model.jnt_range[self.fk_model.joint("gripper").id][1]))
@@ -245,11 +247,62 @@ class RealArm:
     def shutdown(self, ask: bool = True):
         if self.sim:
             return
-        self.hold()
+        try:
+            self.hold()
+        except Exception as e:  # noqa: BLE001
+            print(f"[종료] hold 실패(계속 진행): {e}", flush=True)
         if ask and sys.stdin.isatty():
             input("\n[종료] 팔을 손으로 받친 뒤 Enter를 누르면 토크를 끕니다 (팔에 힘이 빠짐) ...")
-        self.robot.bus.disconnect(disable_torque=True)
-        print("[종료] 토크 꺼짐, 연결 해제", flush=True)
+        bus = self.robot.bus
+        # 모터마다 따로 끈다: 한 모터가 오류(예: 집게 과부하 상태 비트)로 응답해도 나머지는 끄고, 다시 읽어 확인
+        still_on = []
+        for n in NAMES:
+            for attempt in range(5):
+                try:
+                    bus.write("Torque_Enable", n, 0, num_retry=1)
+                    break
+                except Exception as e:  # noqa: BLE001
+                    last = e
+                    time.sleep(0.1)
+            try:
+                if int(bus.read("Torque_Enable", n, num_retry=3)) != 0:
+                    still_on.append(n)
+            except Exception as e:  # noqa: BLE001
+                still_on.append(f"{n}(읽기 실패: {e})")
+        try:
+            bus.port_handler.closePort()
+        except Exception:  # noqa: BLE001
+            pass
+        if still_on:
+            print(f"[종료] 경고: 토크가 꺼졌는지 확인하지 못한 모터 {still_on}. 전원을 뽑아 주세요.", flush=True)
+        else:
+            print("[종료] 모든 모터 토크 꺼짐 확인, 연결 해제", flush=True)
+
+    def grip_on_object(self, q_arm: np.ndarray, closed: float = 0.0, squeeze: float = np.deg2rad(6.0),
+                       hz: float = 30.0, timeout: float = 6.0) -> float | None:
+        """집게를 천천히 닫다가 물체에 막혀 멈추면(측정 각도가 0.3초 동안 0.5도 미만 변화) 그 각도 - squeeze를 목표로 고정.
+        완전히 닫힐 때까지 막히지 않으면 None(물체 없음). 반환: 고정한 집게 목표. 과부하 방지(2026-12-02 집게 과부하 오류)."""
+        dt = 1.0 / hz
+        q = np.append(q_arm[:5], closed)
+        hist = []
+        t_end = time.time() + timeout
+        while time.time() < t_end:
+            t0 = time.time()
+            cmd = self.command(q, dt)
+            g = float(self.read_q()[5])
+            hist.append(g)
+            if cmd[5] <= closed + 1e-6 and g <= closed + np.deg2rad(3):
+                return None
+            if len(hist) > int(0.3 * hz) and abs(hist[-1] - hist[-1 - int(0.3 * hz)]) < np.deg2rad(0.5) and cmd[5] < g - np.deg2rad(3):
+                hold = max(g - squeeze, closed)
+                self.move_to(np.append(q_arm[:5], hold), hz=hz)
+                print(f"[grip] 물체에 막힘: 측정 {np.rad2deg(g):.1f} deg -> 목표 {np.rad2deg(hold):.1f} deg로 고정", flush=True)
+                return hold
+            if not self.sim:
+                time.sleep(max(0.0, dt - (time.time() - t0)))
+        hold = max(float(self.read_q()[5]) - squeeze, closed)
+        self.move_to(np.append(q_arm[:5], hold), hz=hz)
+        return hold
 
 
 def busy_processes() -> list[str]:
