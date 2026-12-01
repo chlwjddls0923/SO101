@@ -36,3 +36,6 @@ data/demos/
 
 # 정합 재생 원자료 중 dry-run 결과는 커밋하지 않음
 results/replay/*_dryrun.npz
+
+# 학습 로그
+logs/

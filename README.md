@@ -98,12 +98,32 @@ bash scripts/train_all.sh "C0 C1" "0 1 2"                    # 조건 x 시드 �
 ```
 결과 요약: [results/b4_bc_ppo.md](results/b4_bc_ppo.md)
 
+#### PPO v2 (2026-12-01, 상자 기준 v1에서 PPO가 BC보다 나빠져 수정)
+
+- lr 3e-5, target_kl 0.01, clip 0.1
+- 100k마다 **자기 조건 환경**의 랜덤 검증 위치 100회로 검증하고, 최고 시점(학습 시작 = BC 포함)을 `final.zip`으로 쓴다. 마지막 시점은 `last.zip`. 평가 격자 20곳은 최종 평가에만 쓴다.
+- C1, C2는 DR 커리큘럼: 범위를 0에서 시작해 처음 50% 스텝 동안 목표 범위까지 선형으로 넓힌다.
+
+```bash
+.venv/bin/python scripts/train.py --cond C0sysid --seed 0   # 시드 1개 시험
+.venv/bin/python scripts/train.py --cond C1 --seed 0
+bash scripts/train_all.sh "C0sysid C1 C0raw" "0 1 2 3 4"
+```
+
+#### 대안: 조건별 BC (12/3까지 PPO가 BC를 넘지 못하면)
+
+```bash
+.venv/bin/python scripts/collect_demos_cond.py --cond C1 --n-success 2900   # 조건 환경의 IK 성공 시연만 -> data/demos/C1_ik_success.npz
+.venv/bin/python scripts/train_bc.py --demos data/demos/C1_ik_success.npz --out checkpoints/BCcond_C1
+```
+
 ### 5. 시뮬 평가 (B-5)
 
 ```bash
-.venv/bin/python scripts/eval_sim.py --conds C0 C1 C2 --episodes 200   # -> results/sim_eval.csv, sim_eval_episodes.csv
+.venv/bin/python scripts/eval_sim.py --episodes 200   # 조건 C0raw/C0sysid/C1/C2 x 평가 환경 C0raw/C0/C1/C2 -> results/sim_eval.csv
+.venv/bin/python scripts/eval_sim.py --conds C1 --envs C0 C1 --tag _C1   # 일부만 (병렬 실행용)
 ```
-평가 환경은 C0, C2(실측 분포)이고 C1은 참고용. C2 설정이 비어 있으면 그 환경과 C2 정책은 건너뛴다. 요약: [results/sim_eval.md](results/sim_eval.md)
+평가 환경: C0raw(기본 동역학), C0(정합, 실물에 가장 가까운 시뮬), C1(추측 DR, 참고), C2(실측 DR). C2 설정이 비어 있으면 그 환경과 C2 정책은 건너뛴다. 상자 기준 v1 결과: `results/sim_eval_box.csv`. 요약: [results/sim_eval.md](results/sim_eval.md)
 
 ### 3. 사전 정합 (B-3)
 

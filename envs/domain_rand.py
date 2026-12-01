@@ -99,12 +99,17 @@ class DomainRandomizer:
         if not params and self.name != "C0":
             raise ValueError(f"DR condition {self.name} has no params (c2_measured.yaml가 아직 비어 있음)")
         self.dists = {k: (AxisDistribution(v, root) if "per_axis" in v else Distribution(v, root)) for k, v in params.items()}
+        self.scale = 1.0   # DR 커리큘럼: 샘플을 기본값 쪽으로 줄이는 배율 (0 = DR 없음, 1 = 목표 범위)
+
+    def set_scale(self, s: float):
+        self.scale = float(np.clip(s, 0.0, 1.0))
 
     def _draw(self, name: str, rng: np.random.Generator) -> np.ndarray:
         n, default = PARAM_SPECS[name]
         if name not in self.dists:
             return np.full(n, default, dtype=float)
-        return self.dists[name].sample(rng, n)
+        x = self.dists[name].sample(rng, n)
+        return default + self.scale * (x - default)   # 범위가 기본값을 중심으로 선형으로 넓어짐
 
     def sample_episode(self, rng: np.random.Generator) -> EpisodeParams:
         return EpisodeParams(

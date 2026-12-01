@@ -1,4 +1,8 @@
-"""4-4 PPO 학습. 예: python scripts/train.py --cond C0 --seed 0 [--timesteps 50000]"""
+"""4-4 PPO 학습. 예: python scripts/train.py --cond C0sysid --seed 0 [--timesteps 50000]
+
+- 자기 조건 환경의 랜덤 검증 위치(100회)로 100k마다 검증, 최고 시점(학습 시작 = BC 포함)을 final.zip으로 저장
+- curriculum.conditions(C1, C2)는 DR 범위를 0에서 ramp_frac 동안 선형으로 넓힘
+"""
 from __future__ import annotations
 
 import argparse
@@ -31,24 +35,23 @@ def make_env(dr_cfg: str, seed: int, rank: int, task_cfg: str = "configs/task.ya
     return _f
 
 
-class SimSuccessCallback(BaseCallback):
-    """eval_every 스텝마다 C0(기본값) 환경에서 결정론적 정책 성공률을 측정해 기록한다."""
+class ValidationCallback(BaseCallback):
+    """자기 조건 환경(조건의 DR 목표 범위 전체, 커리큘럼 없음)에서 랜덤 검증 위치 episodes회로 결정론적 성공률을 잰다.
+    검증 위치는 학습 분포(reset 기본: 랜덤 위치 + yaw)에서 고정 시드로 뽑으며, 최종 평가 격자(configs/eval_positions.yaml)와 별개.
+    학습 시작 시점(= BC 출발점)도 측정하고, 가장 높은 시점의 정책을 best.zip으로 저장한다 (동률이면 앞선 시점)."""
 
-    def __init__(self, every: int, episodes: int, seed: int):
+    def __init__(self, dr_cfg: str, task_cfg: str, every: int, episodes: int, out: Path):
         super().__init__()
-        self.every, self.episodes, self.seed = every, episodes, seed
+        self.every, self.episodes, self.out = every, episodes, out
         self.next = every
-        self.env = SO101PickPlaceEnv("configs/dr/c0.yaml", task_config=TASK_CFG)
-        self.history = []
+        self.env = SO101PickPlaceEnv(dr_cfg, task_config=task_cfg)
+        self.history, self.best = [], (-1.0, -1)
 
-    def _on_step(self) -> bool:
-        if self.num_timesteps < self.next:
-            return True
-        self.next += self.every
+    def _evaluate(self):
         vn = self.model.get_env()
         succ = 0
         for k in range(self.episodes):
-            obs, _ = self.env.reset(seed=10_000 + k)
+            obs, _ = self.env.reset(seed=20_000 + k)
             while True:
                 o = vn.normalize_obs(obs[None]) if isinstance(vn, VecNormalize) else obs[None]
                 a, _ = self.model.predict(o, deterministic=True)
@@ -57,9 +60,46 @@ class SimSuccessCallback(BaseCallback):
                     succ += info["is_success"]
                     break
         rate = succ / self.episodes
-        self.logger.record("eval/c0_sim_success", rate)
-        self.history.append((self.num_timesteps, rate))
-        print(f"[eval] step={self.num_timesteps} c0_sim_success={rate:.3f}", flush=True)
+        self.logger.record("eval/val_success", rate)
+        self.history.append((int(self.num_timesteps), rate))
+        if rate > self.best[0]:
+            self.best = (rate, int(self.num_timesteps))
+            self.model.save(self.out / "best.zip")
+            vn.save(str(self.out / "best_vecnormalize.pkl"))
+        print(f"[val] step={self.num_timesteps} val_success={rate:.3f} best={self.best[0]:.3f}@{self.best[1]}", flush=True)
+
+    def _on_training_start(self):
+        self._evaluate()
+
+    def _on_step(self) -> bool:
+        if self.num_timesteps >= self.next:
+            self.next += self.every
+            self._evaluate()
+        return True
+
+
+class DRCurriculum(BaseCallback):
+    """DR 범위를 0에서 시작해 ramp_steps 동안 목표 범위까지 선형으로 넓힌다 (롤아웃마다 갱신)."""
+
+    def __init__(self, ramp_steps: int):
+        super().__init__()
+        self.ramp = max(int(ramp_steps), 1)
+        self.history = []
+
+    def _set(self):
+        s = min(1.0, self.num_timesteps / self.ramp)
+        self.training_env.env_method("set_dr_scale", s)
+        if not self.history or s - self.history[-1][1] >= 0.1 or (s == 1.0 and self.history[-1][1] < 1.0):
+            self.history.append((int(self.num_timesteps), round(s, 3)))
+            print(f"[curriculum] step={self.num_timesteps} dr_scale={s:.2f}", flush=True)
+
+    def _on_training_start(self):
+        self._set()
+
+    def _on_rollout_start(self):
+        self._set()
+
+    def _on_step(self) -> bool:
         return True
 
 
@@ -132,18 +172,28 @@ def main():
             model.policy.log_std.fill_(load_yaml("configs/bc.yaml")["init_log_std"])
         callbacks.append(CriticWarmup(cfg["init"]["critic_warmup_steps"]))
         print(f"[init] from {init}, log_std={model.policy.log_std.mean().item():.2f}", flush=True)
-    sim_cb = SimSuccessCallback(cfg["eval_every"], cfg["eval_episodes"], args.seed)
+    val_cb = ValidationCallback(dr_cfg, TASK_CFG, cfg["validation"]["every"], cfg["validation"]["episodes"], out)
+    cur = cfg.get("curriculum") or {}
+    cur_cb = DRCurriculum(int(cur["ramp_frac"] * total)) if args.cond in (cur.get("conditions") or []) else None
+    if cur_cb:
+        callbacks.append(cur_cb)
     ckpt_cb = CheckpointCallback(max(cfg["checkpoint_every"] // cfg["n_envs"], 1), str(out), name_prefix="ppo",
                                  save_vecnormalize=True)
     t0 = time.time()
-    model.learn(total, callback=CallbackList(callbacks + [sim_cb, ckpt_cb]), tb_log_name=f"{args.cond}_seed{args.seed}",
+    model.learn(total, callback=CallbackList(callbacks + [val_cb, ckpt_cb]), tb_log_name=f"{args.cond}_seed{args.seed}",
                 progress_bar=False)
     wall = time.time() - t0
-    model.save(out / "final.zip")
-    venv.save(str(out / "vecnormalize.pkl"))
+    # 마지막 시점은 last*, 최종 정책(final.zip, vecnormalize.pkl)은 검증 성공률 최고 시점
+    import shutil
+    model.save(out / "last.zip")
+    venv.save(str(out / "last_vecnormalize.pkl"))
+    shutil.copy(out / "best.zip", out / "final.zip")
+    shutil.copy(out / "best_vecnormalize.pkl", out / "vecnormalize.pkl")
     meta = {"cond": args.cond, "seed": args.seed, "dr_config": dr_cfg, "task_config": TASK_CFG, "init": init, "timesteps": int(model.num_timesteps),
             "wall_s": round(wall, 1), "steps_per_s": round(model.num_timesteps / wall, 1),
-            "sim_success_history": sim_cb.history,
+            "val_success_history": val_cb.history, "val_episodes": cfg["validation"]["episodes"],
+            "selected": {"step": val_cb.best[1], "val_success": val_cb.best[0]},
+            "curriculum": cur_cb.history if cur_cb else None, "ppo": cfg["ppo"],
             "last_ep_success_mean": float(np.mean([e["is_success"] for e in model.ep_info_buffer])) if model.ep_info_buffer else None}
     (out / "train_meta.json").write_text(json.dumps(meta, indent=2))
     print(json.dumps(meta, indent=2))

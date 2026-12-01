@@ -146,6 +146,10 @@ class SO101PickPlaceEnv(gym.Env):
         return fixed, moving
 
     # ---------- reset ----------
+    def set_dr_scale(self, s: float):
+        """DR 커리큘럼 (scripts/train.py DRCurriculum이 SubprocVecEnv env_method로 호출)."""
+        self.dr.set_scale(s)
+
     def reset(self, *, seed: int | None = None, options: dict | None = None):
         super().reset(seed=seed)
         rng = self.np_random

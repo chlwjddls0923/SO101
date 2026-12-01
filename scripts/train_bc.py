@@ -1,8 +1,10 @@
 """IK 시연으로 BC 학습 -> PPO와 같은 구조의 체크포인트(final.zip + vecnormalize.pkl)로 저장.
 예: python scripts/train_bc.py
+    python scripts/train_bc.py --demos data/demos/C1_ik_success.npz --out checkpoints/BCcond_C1   # 대안: 조건별 BC
 """
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import time
@@ -22,9 +24,14 @@ FROZEN_COUNT = 1e8   # 관측 정규화 통계를 사실상 고정 (PPO 중 DR �
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--demos", default=None, help="기본: configs/bc.yaml demos.out (조건별 BC: data/demos/{cond}_ik_success.npz)")
+    ap.add_argument("--out", default=None, help="기본: configs/bc.yaml train.out")
+    args = ap.parse_args()
     bc = load_yaml("configs/bc.yaml")
     tr = load_yaml("configs/train.yaml")
-    d = np.load(PROJECT_ROOT / bc["demos"]["out"])
+    demos = args.demos or bc["demos"]["out"]
+    d = np.load(PROJECT_ROOT / demos)
     obs, act = d["obs"], np.clip(d["act"], -1, 1)
     torch.manual_seed(bc["train"]["seed"])
 
@@ -58,11 +65,11 @@ def main():
             print(f"epoch {ep} mse {tot / n:.4f}", flush=True)
     with torch.no_grad():
         pol.log_std.fill_(bc["init_log_std"])
-    out = PROJECT_ROOT / bc["train"]["out"]
+    out = PROJECT_ROOT / (args.out or bc["train"]["out"])
     out.mkdir(parents=True, exist_ok=True)
     model.save(out / "final.zip")
     venv.save(str(out / "vecnormalize.pkl"))
-    meta = {"pairs": int(n), "episodes": int(len(np.unique(d["ep"]))), "epochs": bc["train"]["epochs"],
+    meta = {"demos": demos, "pairs": int(n), "episodes": int(len(np.unique(d["ep"]))), "epochs": bc["train"]["epochs"],
             "final_mse": hist[-1], "wall_s": round(time.time() - t0, 1), "init_log_std": bc["init_log_std"]}
     (out / "train_meta.json").write_text(json.dumps(meta, indent=2))
     print(json.dumps(meta))

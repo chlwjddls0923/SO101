@@ -14,20 +14,24 @@ conditions:                # 이름 -> DR 설정. 체크포인트: checkpoints/{
 normalize_obs: true          # VecNormalize (통계는 체크포인트와 함께 저장, 실물 평가에서도 사용)
 normalize_reward: true
 checkpoint_every: 500000
-eval_every: 100000           # 이 간격마다 C0 환경 시뮬 성공률을 별도 측정해 텐서보드에 기록
-eval_episodes: 50
+validation:                  # 최고 체크포인트 선택용 (2026-12-01 v2). 평가 격자 20곳은 최종 평가에만 사용
+  every: 100000
+  episodes: 100              # 자기 조건 환경, 학습 분포의 랜덤 위치(고정 시드 20000+k)
+curriculum:                  # DR 커리큘럼 (2026-12-01 v2). 같은 BC 출발점 유지
+  conditions: [C1, C2]
+  ramp_frac: 0.5             # TBD [처음 50%] 스텝 동안 0 -> 목표 범위로 선형
 init:                        # BC 초기화 (세 조건 모두 같은 체크포인트에서 시작)
   checkpoint: checkpoints/BC   # null이면 무작위 초기화
   critic_warmup_steps: 200000  # 처음 이 스텝 동안 actor(평균, log_std)를 고정하고 critic만 학습
 ppo:
-  learning_rate: 0.0001        # BC 초기화 후 미세조정이라 낮게 (무작위 초기화 때 0.0003)
-  target_kl: 0.02              # 한 번의 업데이트로 정책이 크게 바뀌는 것 방지
+  learning_rate: 0.00003       # v2 (v1 1e-4에서 BC 대비 성능 하락)
+  target_kl: 0.01              # v2 (v1 0.02)
   n_steps: 512
   batch_size: 1024
   n_epochs: 10
   gamma: 0.99
   gae_lambda: 0.95
-  clip_range: 0.2
+  clip_range: 0.1             # v2 (v1 0.2)
   ent_coef: 0.0
   vf_coef: 0.5
   max_grad_norm: 0.5
