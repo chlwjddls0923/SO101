@@ -69,6 +69,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", default="checkpoints/C0/seed0")
     ap.add_argument("--episodes", type=int, default=50)
+    ap.add_argument("--tag", default=None, help="출력 파일 이름 (기본: 체크포인트 경로에서 만듦)")
     args = ap.parse_args()
     N = args.episodes
     pos = [(p["x"], p["y"]) for p in load_yaml("configs/eval_positions.yaml")["positions"]]
@@ -108,7 +109,8 @@ def main():
         m = json.loads(meta_p.read_text())
         report["train_speed"] = {k: m[k] for k in ("timesteps", "wall_s", "steps_per_s")}
         print("\ntrain:", report["train_speed"])
-    out = PROJECT_ROOT / "results" / "diagnose_C0_seed0.json"
+    tag = args.tag or "_".join(Path(args.ckpt).parts[-2:])
+    out = PROJECT_ROOT / "results" / f"diagnose_{tag}.json"
     out.write_text(json.dumps(report, indent=2, ensure_ascii=False))
     print("wrote", out)
 

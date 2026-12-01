@@ -220,18 +220,22 @@ class SO101PickPlaceEnv(gym.Env):
         out_of_bounds = bool(np.linalg.norm(obj[:2]) > 0.6 or obj[2] < self.task["table"]["height"] - 0.05)
 
         rw = self.rw
+        # 파지 신호: 양쪽 집게날이 모두 큐브에 닿았거나, 큐브가 테이블에서 grasp_reward_lift_m 이상 들림 (허공 집기에는 보상 없음)
+        holding = grasped or height >= rw["grasp_reward_lift_m"]
         r = rw["reach"] * (1 - np.tanh(rw["reach_scale"] * np.linalg.norm(gp - obj)))
-        r += rw["grasp"] * float(grasped)
-        r += rw["lift"] * float(grasped) * np.clip(height / rw["lift_target_m"], 0, 1)
+        r += rw["grasp"] * float(holding)
+        r += rw["lift"] * float(holding) * np.clip(height / rw["lift_target_m"], 0, 1)
         if self.lifted_ever:
             r += rw["place"] * (1 - np.tanh(rw["place_scale"] * np.linalg.norm(obj[:2] - self.goal_xy)))
         r -= rw["action_penalty"] * float(np.sum(a ** 2))
         if success:
-            r += rw["success_bonus"]
+            # 성공으로 에피소드가 일찍 끝나도 손해가 없도록 남은 스텝 동안 받을 수 있는 최대 보상을 더한다
+            per_step_max = rw["reach"] + rw["grasp"] + rw["lift"] + rw["place"]
+            r += rw["success_bonus"] + rw["success_remaining_steps_coef"] * per_step_max * (self.max_steps - self.steps)
 
         terminated = success or out_of_bounds
         truncated = self.steps >= self.max_steps
-        info = {"is_success": success, "grasped": grasped}
+        info = {"is_success": success, "grasped": grasped, "holding": holding}
         if terminated or truncated:
             info.update(self.episode_summary(success))
         return self._obs(), float(r), terminated, truncated, info

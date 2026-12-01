@@ -96,3 +96,28 @@ def test_joint_offset_affects_reported_angle():
     obs, _ = env.reset(seed=0)
     assert np.allclose(obs[:6], env.home)                       # 정책이 보는 홈 자세는 같다
     assert np.allclose(env._q_true(), env.home + np.deg2rad(2))  # 실제 자세는 2도 다르다
+
+
+def test_success_return_beats_hovering():
+    """성공한 IK 정답 궤적의 보상 합이, 큐브 옆에 시간 끝까지 머무는 최대 보상보다 커야 한다(0% 원인 재발 방지)."""
+    from envs.scripted import ScriptedPickPlace
+    env = SO101PickPlaceEnv("configs/dr/c0.yaml")
+    sp = ScriptedPickPlace(env)
+    obs, _ = env.reset(seed=0, options={"object_xy": (0.2, 0.0)})
+    ret = 0.0
+    while True:
+        obs, r, te, tr, info = env.step(sp(obs))
+        ret += r
+        if te or tr:
+            break
+    assert info["is_success"]
+    hover_max = env.rw["reach"] * env.max_steps
+    assert ret > hover_max
+
+
+def test_no_grasp_reward_for_closing_in_air():
+    env = SO101PickPlaceEnv("configs/dr/c0.yaml")
+    env.reset(seed=0, options={"object_xy": (0.2, 0.0)})
+    for _ in range(20):
+        _, _, _, _, info = env.step(np.array([0, 0, 0, 0, 0, -1.0]))   # 큐브와 떨어진 곳에서 그리퍼만 닫기
+    assert not info["holding"]

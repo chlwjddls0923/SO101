@@ -1,6 +1,6 @@
 # C0 시드 0 학습 0% 원인 진단 (2026-12-01)
 
-명령: `python scripts/diagnose.py --ckpt checkpoints/C0/seed0 --episodes 50` (원자료: `diagnose_C0_seed0.json`)
+명령: `python scripts/diagnose.py --ckpt checkpoints/C0/seed0 --episodes 50` (원자료: `diagnose_C0_seed0_reward_v1.json`, 보상 v1)
 
 ## 1. 환경이 풀 수 있는 문제인가 (IK 규칙 정책, C0, 50회)
 
