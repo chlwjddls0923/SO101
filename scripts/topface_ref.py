@@ -5,7 +5,8 @@
    (A -> B 방향이 상자 yaw = 평가 때 로봇에서 먼 쪽을 향하게 놓을 방향. 배치 화면 화살표와 같음)
    잘못 찍으면 u(하나 취소), 4개 다 찍으면 Enter 저장
 출력: configs/topface/ref.png, ref.yaml
-예: python scripts/topface_ref.py
+예: python scripts/topface_ref.py                 # 첫 기준
+    python scripts/topface_ref.py --name ref_1    # 추가 기준 (다른 위치/방향). 검출기는 모든 기준과 매칭해 가장 좋은 것을 씀
 """
 from __future__ import annotations
 
@@ -25,6 +26,12 @@ ZOOM = 5
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--name", default="ref", help="ref(첫 기준, 덮어씀) 또는 ref_1, ref_2 ... (추가 기준: 다른 위치/방향/조명)")
+    args = ap.parse_args()
+    if args.name != "ref" and not args.name.startswith("ref_"):
+        raise SystemExit("--name은 ref 또는 ref_로 시작해야 합니다")
     a = load_yaml("configs/aruco.yaml")
     ic = yaml.safe_load((PROJECT_ROOT / a["camera"]["intrinsics_file"]).read_text())
     K, dist = np.array(ic["K"]), np.array(ic["dist"])
@@ -91,6 +98,22 @@ def main():
     e = np.linalg.norm(np.roll(C, -1, 0) - C, axis=1)
     if e[0] + e[2] > e[1] + e[3]:
         print(f"경고: A->B 변({e[0]:.0f}px)이 B->C 변({e[1]:.0f}px)보다 깁니다. 짧은 변(3.8 cm)부터 찍었는지 확인하세요.")
+    # 추가 기준: 기존 기준으로 같은 프레임을 검출해 꼭짓점 순서(A->B 물리적 변과 방향)가 같은지 확인, 다르면 맞춤
+    if args.name != "ref" and (PROJECT_ROOT / "configs/topface/ref.yaml").exists():
+        from envs.topface import TopFaceDetector
+        r = TopFaceDetector(K, dist).detect(ref)
+        if r.corners_px is None:
+            print("경고: 기존 기준으로 이 프레임을 검출하지 못해 꼭짓점 순서를 확인할 수 없습니다. "
+                  "A->B가 검정(로고) 쪽 짧은 변인지 직접 확인하세요.")
+        else:
+            shifts = [np.linalg.norm(np.roll(C, -k, 0) - r.corners_px, axis=1).mean() for k in range(4)]
+            k = int(np.argmin(shifts))
+            print(f"기존 기준 검출과 비교: 꼭짓점 평균 차이 {shifts[k]:.1f} px (순서 이동 {k})")
+            if k != 0:
+                print(f"  -> 클릭 순서를 기존 기준과 같게 {k}칸 돌립니다 (A->B 변을 맞춤)")
+                C = np.roll(C, -k, 0)
+            if shifts[k] > 8:
+                print("  경고: 차이가 8 px보다 큽니다. 꼭짓점을 다시 찍는 것을 권합니다.")
     mirrored = False
     for mirrored in (False, True):
         ok, rv, tv = cv2.solvePnP(object_points(short_m, long_m, mirrored), C, K, dist, flags=cv2.SOLVEPNP_IPPE)
@@ -101,12 +124,12 @@ def main():
     # 방이 찍힌 전체 프레임 대신 상자 주변만 저장 (레포에 커밋)
     bx0, by0 = (C.min(0) - 40).astype(int).clip(0)
     bx1, by1 = (C.max(0) + 40).astype(int)
-    cv2.imwrite(str(out / "ref.png"), ref[by0:by1, bx0:bx1])
+    cv2.imwrite(str(out / f"{args.name}.png"), ref[by0:by1, bx0:bx1])
     cfg = {"corners_px": C.round(2).tolist(), "patch_origin_px": [int(bx0), int(by0)], "short_m": short_m, "long_m": long_m, "mirrored": mirrored,
            "method": "orb", "upscale": 2.0, "min_inliers": 12,
            "note": "A->B = 짧은 변(3.8 cm) = 상자 yaw 방향. scripts/topface_ref.py"}
-    (out / "ref.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
-    print(f"저장: {out}/ref.png, ref.yaml  변 길이 px {np.round(e, 1).tolist()}, 카메라 거리 {np.linalg.norm(tv):.3f} m")
+    (out / f"{args.name}.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
+    print(f"저장: {out}/{args.name}.png, {args.name}.yaml  변 길이 px {np.round(e, 1).tolist()}, 카메라 거리 {np.linalg.norm(tv):.3f} m")
 
 
 if __name__ == "__main__":

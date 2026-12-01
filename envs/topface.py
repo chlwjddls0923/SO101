@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -34,36 +35,50 @@ def object_points(short_m: float, long_m: float, mirrored: bool) -> np.ndarray:
 
 
 class TopFaceDetector:
+    """기준이 여러 장이면(ref.yaml + ref_*.yaml) 각 기준과 매칭해 인라이어가 가장 많은 것을 쓴다 (위치/조명에 따른 약화 보완)."""
+
     def __init__(self, K, dist, method: str | None = None, upscale: float | None = None, ref_dir=REF_DIR):
+        ref_dir = Path(ref_dir)
         cfg = yaml.safe_load((ref_dir / "ref.yaml").read_text())
         self.cfg = cfg
         self.K, self.dist = K, dist
         self.method = method or cfg.get("method", "orb")
         self.up = float(upscale or cfg.get("upscale", 2.0))
         self.min_inliers = int(cfg.get("min_inliers", 12))
-        ref = cv2.imread(str(ref_dir / "ref.png"), cv2.IMREAD_GRAYSCALE)   # 상자 주변만 자른 기준 (patch_origin_px = 원본 프레임에서의 왼쪽 위)
-        org = np.array(cfg.get("patch_origin_px", [0, 0]), np.float32)
-        self.ref_corners = np.array(cfg["corners_px"], np.float32)        # 원본 프레임 좌표
         self.obj = object_points(cfg["short_m"], cfg["long_m"], cfg["mirrored"])
-        x0, y0, w, h = cv2.boundingRect(self.ref_corners.astype(np.int32))
+        self.feat = self._make()
+        norm = cv2.NORM_HAMMING if self.method == "orb" else cv2.NORM_L2
+        self.matcher = cv2.BFMatcher(norm)
+        self.refs = [self._load_ref(ref_dir / "ref.yaml", ref_dir / "ref.png")]
+        for y in sorted(ref_dir.glob("ref_*.yaml")):
+            png = y.with_suffix(".png")
+            if png.exists():
+                self.refs.append(self._load_ref(y, png))
+        r0 = self.refs[0]
+        self.ref_corners, self.kp_ref, self.des_ref, self.pts_ref = r0["corners"], r0["kp"], r0["des"], r0["pts"]
+        self.n_ref = len(self.kp_ref)
+        self.patch_size = r0["size"]
+        self.last_corners = None
+        self.last_ref = 0
+
+    def _load_ref(self, yml: Path, png: Path) -> dict:
+        cfg = yaml.safe_load(yml.read_text())
+        ref = cv2.imread(str(png), cv2.IMREAD_GRAYSCALE)   # 상자 주변만 자른 기준 (patch_origin_px = 원본 프레임에서의 왼쪽 위)
+        org = np.array(cfg.get("patch_origin_px", [0, 0]), np.float32)
+        corners = np.array(cfg["corners_px"], np.float32)        # 원본 프레임 좌표
+        x0, y0, w, h = cv2.boundingRect(corners.astype(np.int32))
         pad = 4
-        self.roi0 = np.array([x0 - pad, y0 - pad], np.float32)
+        roi0 = np.array([x0 - pad, y0 - pad], np.float32)
         px0, py0 = int(x0 - pad - org[0]), int(y0 - pad - org[1])
         patch = ref[py0:py0 + h + 2 * pad, px0:px0 + w + 2 * pad]
         mask = np.zeros_like(patch)
-        cv2.fillConvexPoly(mask, (self.ref_corners - self.roi0).astype(np.int32), 255)
+        cv2.fillConvexPoly(mask, (corners - roi0).astype(np.int32), 255)
         mask = cv2.dilate(mask, np.ones((3, 3), np.uint8))
-        self.feat = self._make()
         P = cv2.resize(patch, None, fx=self.up, fy=self.up, interpolation=cv2.INTER_CUBIC)
         M = cv2.resize(mask, None, fx=self.up, fy=self.up, interpolation=cv2.INTER_NEAREST)
-        self.kp_ref, self.des_ref = self.feat.detectAndCompute(P, M)
-        self.n_ref = len(self.kp_ref)
-        # 기준 키포인트를 원본 프레임 좌표로
-        self.pts_ref = np.array([k.pt for k in self.kp_ref], np.float32) / self.up + self.roi0
-        norm = cv2.NORM_HAMMING if self.method == "orb" else cv2.NORM_L2
-        self.matcher = cv2.BFMatcher(norm)
-        self.last_corners = None
-        self.patch_size = max(w, h)
+        kp, des = self.feat.detectAndCompute(P, M)
+        pts = np.array([k.pt for k in kp], np.float32) / self.up + roi0
+        return {"name": yml.stem, "corners": corners, "kp": kp, "des": des, "pts": pts, "size": max(w, h)}
 
     def _make(self):
         if self.method == "orb":
@@ -78,7 +93,7 @@ class TopFaceDetector:
         best = TopFaceResult(None, None, 0, 0)
         if self.last_corners is not None:
             c = self.last_corners.mean(0)
-            r = 2.5 * self.patch_size
+            r = 1.5 * self.patch_size   # 추적 창 = 상자 크기 3배 (크면 주변 물체 특징점이 매칭을 방해)
             res = self._detect_roi(gray, int(max(c[0] - r, 0)), int(max(c[1] - r, 0)), int(min(c[0] + r, W_)), int(min(c[1] + r, H_)))
             if res.corners_px is not None:
                 return self._accept(res)
@@ -99,7 +114,7 @@ class TopFaceDetector:
             return self._accept(best)
         # 찾은 위치 주변(추적과 같은 창)에서 다시 검출해 정확도를 추적과 같게
         c = found.corners_px.mean(0)
-        r = 2.5 * self.patch_size
+        r = 1.5 * self.patch_size
         res = self._detect_roi(gray, int(max(c[0] - r, 0)), int(max(c[1] - r, 0)), int(min(c[0] + r, W_)), int(min(c[1] + r, H_)))
         return self._accept(res if res.corners_px is not None else found)
 
@@ -117,35 +132,47 @@ class TopFaceDetector:
         kp, des = self.feat.detectAndCompute(R, None)
         if des is None or len(kp) < 4:
             return TopFaceResult(None, None, 0, 0)
-        knn = self.matcher.knnMatch(self.des_ref, des, k=2)
-        good = [m[0] for m in knn if len(m) == 2 and m[0].distance < 0.8 * m[1].distance]
-        if len(good) < self.min_inliers:
-            return TopFaceResult(None, None, len(good), 0)
-        src = self.pts_ref[[m.queryIdx for m in good]]
-        dst = np.array([kp[m.trainIdx].pt for m in good], np.float32) / self.up + [x0, y0]
-        H, inl = cv2.findHomography(src, dst, cv2.RANSAC, 2.0, maxIters=3000, confidence=0.999)
-        n_in = int(inl.sum()) if inl is not None else 0
-        if H is None or n_in < self.min_inliers:
-            return TopFaceResult(None, None, len(good), n_in)
-        m = inl.ravel().astype(bool)
-        H2, _ = cv2.findHomography(src[m], dst[m], 0)
-        H = H2 if H2 is not None else H
-        corners = cv2.perspectiveTransform(self.ref_corners[None], H)[0]
-        # 모양 검사: 볼록 사각형, 넓이가 기준의 0.5~2배, 변 길이 비가 기준과 30% 이내
-        area0, area = cv2.contourArea(self.ref_corners), cv2.contourArea(corners)
-        e0 = np.linalg.norm(np.roll(self.ref_corners, -1, 0) - self.ref_corners, axis=1)
-        e = np.linalg.norm(np.roll(corners, -1, 0) - corners, axis=1)
-        ratio = (e / max(e.mean(), 1e-6)) / (e0 / e0.mean())
-        if (not cv2.isContourConvex(corners.astype(np.float32)) or not (0.5 * area0 < area < 2 * area0)
-                or np.any(np.abs(ratio - 1) > 0.3)):
-            return TopFaceResult(None, None, len(good), n_in)
+        best = TopFaceResult(None, None, 0, 0)
+        best_c = None
+        for ref in self.refs:
+            if ref["des"] is None or len(ref["kp"]) < 4:
+                continue
+            knn = self.matcher.knnMatch(ref["des"], des, k=2)
+            good = [m[0] for m in knn if len(m) == 2 and m[0].distance < 0.8 * m[1].distance]
+            if len(good) < self.min_inliers:
+                best = best if best.n_matches >= len(good) else TopFaceResult(None, None, len(good), 0)
+                continue
+            src = ref["pts"][[m.queryIdx for m in good]]
+            dst = np.array([kp[m.trainIdx].pt for m in good], np.float32) / self.up + [x0, y0]
+            H, inl = cv2.findHomography(src, dst, cv2.RANSAC, 2.0, maxIters=3000, confidence=0.999)
+            n_in = int(inl.sum()) if inl is not None else 0
+            if H is None or n_in < self.min_inliers or n_in <= best.n_inliers:
+                continue
+            m = inl.ravel().astype(bool)
+            H2, _ = cv2.findHomography(src[m], dst[m], 0)
+            H = H2 if H2 is not None else H
+            corners = cv2.perspectiveTransform(ref["corners"][None], H)[0]
+            # 모양 검사: 볼록 사각형, 넓이가 기준의 0.5~2배, 변 길이 비가 기준과 30% 이내
+            area0, area = cv2.contourArea(ref["corners"]), cv2.contourArea(corners)
+            e0 = np.linalg.norm(np.roll(ref["corners"], -1, 0) - ref["corners"], axis=1)
+            e = np.linalg.norm(np.roll(corners, -1, 0) - corners, axis=1)
+            ratio = (e / max(e.mean(), 1e-6)) / (e0 / e0.mean())
+            if (not cv2.isContourConvex(corners.astype(np.float32)) or not (0.5 * area0 < area < 2 * area0)
+                    or np.any(np.abs(ratio - 1) > 0.3)):
+                continue
+            best = TopFaceResult(None, corners, len(good), n_in)
+            best_c = ref["name"]
+        if best.corners_px is None:
+            return TopFaceResult(None, None, best.n_matches, 0)
+        corners, good_n, n_in = best.corners_px, best.n_matches, best.n_inliers
+        self.last_ref = best_c
         ok, rv, tv = cv2.solvePnP(self.obj, corners, self.K, self.dist, flags=cv2.SOLVEPNP_IPPE)
         if not ok:
-            return TopFaceResult(None, None, len(good), n_in)
+            return TopFaceResult(None, None, good_n, n_in)
         T = np.eye(4)
         T[:3, :3] = cv2.Rodrigues(rv)[0]
         T[:3, 3] = tv.ravel()
-        return TopFaceResult(T, corners, len(good), n_in)
+        return TopFaceResult(T, corners, good_n, n_in)
 
     @staticmethod
     def draw(img, res: TopFaceResult, color=(0, 255, 0)):
