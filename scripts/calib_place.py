@@ -14,6 +14,7 @@
   마지막 위치에 상자를 둔 채 홈으로 물러나 끝.
 예: python scripts/calib_place.py --dry-run           # 시뮬 + 가상 카메라
     python scripts/calib_place.py --real --speed 0.5  # 실물 (실행 전 설명/확인 필수, 학습 중이면 거부)
+    python scripts/calib_place.py --real --check       # 보정 점검: 한 곳에 놓고 검출 위치와 비교 (평가 세션 시작 전)
 출력: configs/camera/extrinsics.yaml, results/place_calib.json
 """
 from __future__ import annotations
@@ -95,6 +96,8 @@ TAG = "run2"
 
 def save_partial(rows, real):
     """중간에 멈춰도 측정을 남긴다."""
+    if TAG.startswith("check_"):
+        return
     name = f"place_calib_partial_{TAG}.json" if real else "place_calib_partial_dryrun.json"
     (PROJECT_ROOT / "results" / name).write_text(json.dumps({"rows": rows, "run": TAG, "date": time.strftime("%Y-%m-%d %H:%M")},
                                                             indent=2, ensure_ascii=False))
@@ -125,6 +128,8 @@ def main():
     ap.add_argument("--speed", type=float, default=0.5)
     ap.add_argument("--frames", type=int, default=30)
     ap.add_argument("--allow-load", action="store_true")
+    ap.add_argument("--check", action="store_true",
+                    help="보정 점검: 한 곳(19.5, 0)에만 놓고 지금 외부 보정으로 검출한 위치와 놓은 위치를 비교 (평가 세션 시작 전)")
     ap.add_argument("--tag", default="run2", help="저장 이름 (화면 data/calib_place/{tag}/, 결과 results/place_calib_partial_{tag}.json)")
     ap.add_argument("--regrasp", choices=["user", "robot"], default=None,
                     help="다음 위치로 갈 때 상자를 다시 쥐는 방법. robot(기본): 놓은 자리에서 로봇이 다시 집음, user: 홈에서 사람이 집게에 다시 넣음 "
@@ -135,8 +140,11 @@ def main():
     real = args.real
     global TAG, FRAME_DIR
     TAG = args.tag
+    if args.check:
+        TAG = "check_" + time.strftime("%m%d_%H%M")
+        TARGETS[:] = [(0.195, 0.0)]
     FRAME_DIR = PROJECT_ROOT / "data/calib_place" / TAG
-    if real and (PROJECT_ROOT / f"results/place_calib_partial_{TAG}.json").exists():
+    if real and not args.check and (PROJECT_ROOT / f"results/place_calib_partial_{TAG}.json").exists():
         raise SystemExit(f"results/place_calib_partial_{TAG}.json이 이미 있습니다. 다른 --tag를 쓰세요 (덮어쓰지 않음)")
     regrasp = args.regrasp or "robot"   # 받침대 고정 후 로봇이 다시 집기 (2026-12-02 사용자 요청). 첫 쥐기만 사람이 넣음
     if not real and regrasp == "user":
@@ -254,6 +262,10 @@ def main():
                     r = det.tf.detect(med)
                     if r.corners_px is not None:
                         cs, inl = [r.corners_px], [r.n_inliers]
+                        if det.T_robot_cam is not None:
+                            xyz, _ = det.topface_on_table(r.corners_px)
+                            row["det_robot_m"] = xyz.round(5).tolist()
+                            row["det_minus_release_mm"] = ((xyz[:2] - p_rel[:2]) * 1000).round(2).tolist()
                 else:
                     for _ in range(args.frames):
                         top = arm.env.obj_pos() + [0, 0, top_h - pl.rest_z]
@@ -314,6 +326,21 @@ def main():
         arm.shutdown()
         if det is not None:
             det.close()
+    if args.check:
+        ok_rows = [r for r in rows if "det_minus_release_mm" in r]
+        if not ok_rows:
+            print("[점검] 검출 실패. 상자의 무늬 면이 위인지, 조명, 카메라를 확인하세요.")
+            return
+        e = np.array(ok_rows[0]["det_minus_release_mm"])
+        lim = 4.0   # 외부 보정의 한 점 빼고 예측 오차 최대 3.7 mm
+        verdict = "정상" if np.linalg.norm(e) <= lim else "어긋남: 받침대나 카메라가 움직였을 수 있음. 보정을 다시 하세요"
+        print(f"[점검] 검출 위치 - 놓은 위치 = {e.tolist()} mm (크기 {np.linalg.norm(e):.1f} mm, 기준 {lim} mm) -> {verdict}")
+        p = PROJECT_ROOT / "results/calib_checks.json"
+        hist = json.loads(p.read_text()) if p.exists() else []
+        hist.append({"date": time.strftime("%Y-%m-%d %H:%M"), "det_minus_release_mm": e.tolist(), "norm_mm": float(np.linalg.norm(e)),
+                     "ok": bool(np.linalg.norm(e) <= lim), "release_grasp_point_m": ok_rows[0]["release_grasp_point_m"]})
+        p.write_text(json.dumps(hist, indent=2, ensure_ascii=False))
+        return
     rows_uv = [r for r in rows if "uv_center" in r]
     if real:
         print(f"화면 {sum('frame' in r for r in rows)}장 저장 ({FRAME_DIR}). 검출된 위치 {len(rows_uv)}개."

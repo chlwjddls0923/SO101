@@ -168,15 +168,29 @@ bash scripts/run_cond_bc.sh "C0raw C0sysid C1" 2900          # 위 과정 전체
 ```
 결과: [results/topface_detector.md](results/topface_detector.md). `configs/aruco.yaml`의 `detector: aruco`로 마커 방식으로 되돌릴 수 있다.
 
-#### 외부 보정, 배치, C2 실측 (B-6)
+#### 외부 보정, 배치, C2 실측 (B-6, 2026-12-02 갱신)
 
 ```bash
-.venv/bin/python scripts/calib_handeye.py --dry-run              # 가상 카메라로 풀이 검증 (로봇 안 움직임)
-.venv/bin/python scripts/calib_handeye.py --real --speed 0.5     # 상자를 쥐고 9곳 -> configs/camera/extrinsics.yaml, 잔차 보고
-.venv/bin/python scripts/place_overlay.py                         # 배치 화면 (±5 mm, ±5° 안이면 초록)
+.venv/bin/python scripts/calib_place.py --dry-run                 # 시뮬 + 가상 카메라로 절차 검증
+.venv/bin/python scripts/calib_place.py --real --speed 0.5        # 상자를 9곳에 놓고 화면 저장 (로봇 움직임, 처음에만 상자를 집게에 넣음)
+.venv/bin/python scripts/calib_place_click.py --runs run2          # 저장 화면에서 꼭짓점 클릭 -> configs/camera/extrinsics.yaml, 기준 ref_ws*
+.venv/bin/python scripts/calib_place.py --real --check             # 평가 세션 전 보정 점검 (한 곳)
+.venv/bin/python scripts/place_overlay.py                         # 배치 화면 (±5 mm, ±5° 안이면 초록, 180° 돌려도 됨)
 .venv/bin/python scripts/measure_detection.py                     # 10곳 배치 -> 흩어짐, 사람 배치 오차
 .venv/bin/python scripts/measure_repeatability.py --real          # 관절 반복 10회 (로봇 움직임)
 .venv/bin/python scripts/build_c2.py                              # -> configs/dr/c2_measured.yaml
-bash scripts/train_all.sh "C2" "0 1 2 3 4"
+bash scripts/run_cond_bc.sh "C2" 2900                             # C2 조건별 BC (시드 10개)
+```
+(쥔 채 검출하는 `calib_handeye.py`는 집게가 윗면을 가려 실물에서 쓰지 못했다.)
+
+#### gap 주입 실험, 실물 평가, 분석 (B-6, B-7)
+
+```bash
+.venv/bin/python scripts/gap_injection.py --conds BCcond_C0raw --tag _C0raw   # 정합 시뮬에 gap 원인을 하나씩 주입 (조건별로 실행)
+.venv/bin/python scripts/gap_injection.py --summarize                          # -> results/gap_injection.md
+.venv/bin/python scripts/eval_real.py --dry-run                                # 실물용 제어 루프를 시뮬에 연결해 절차 검증
+.venv/bin/python scripts/eval_real.py --real --conds C0sysid --positions 7 12  # 첫 실물 시험 (실행 전 설명/확인)
+.venv/bin/python scripts/eval_real.py --real                                   # 본 평가 (4조건 x 20곳, 이어하기 가능) -> results/real_eval/trials.csv
+.venv/bin/python scripts/analyze_real.py                                       # Wilson CI, Fisher 검정, 실패 유형 -> results/real_eval/summary.md/.png
 ```
 한계: [results/c2_measurement_limits.md](results/c2_measurement_limits.md)
