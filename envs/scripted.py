@@ -51,12 +51,13 @@ class ScriptedPickPlace:
     """관측 -> 행동. 단계: 위로 접근 -> 하강 -> 닫기(그리퍼 <= closed_q) -> 들기 -> 목표 위 이동 -> 내리기 -> 열기(그리퍼 >= opened_q) -> 후퇴"""
 
     def __init__(self, env, hover: float = 0.06, lift: float = 0.07, grip_open: float = 1.0,
-                 grip_close: float = 0.0, tol: float = 0.01, closed_q: float = 0.3, opened_q: float = 0.6, pass_tol: float = 0.1):
+                 grip_close: float = 0.0, tol: float = 0.01, closed_q: float = 0.3, opened_q: float = 0.6, pass_tol: float = 0.1, z_offset: float = 0.0):
         self.env = env
         self.ik = IKSolver(env.model, env.joint_names)
         self.hover, self.lift, self.tol = hover, lift, tol
         self.grip_open, self.grip_close = grip_open, grip_close
         self.closed_q, self.opened_q, self.pass_tol = closed_q, opened_q, pass_tol
+        self.z_offset = z_offset   # 모든 목표 높이를 올림 (정합용 궤적: 테이블에서 띄워 재생)
         self.reset()
 
     def reset(self):
@@ -69,7 +70,7 @@ class ScriptedPickPlace:
         obj, goal = obs[7:10], obs[10:13]
         if self.obj0 is None:
             self.obj0 = obj.copy()        # 초기 검출값으로 계획 (매 스텝 노이즈를 따라가지 않음)
-        o, rz = self.obj0, self.env.rest_z
+        o, rz = self.obj0 + [0, 0, self.z_offset], self.env.rest_z + self.z_offset
         # (파지점 목표, 그리퍼 목표, 넘어가는 추가 조건). 대기 카운터 대신 관측으로 확인 가능한 조건만 쓴다
         # (BC가 같은 관측에서 '계속 기다리기'를 배워 멈추는 문제 방지)
         wp = [

@@ -2,12 +2,16 @@
 model:
   mjcf: third_party/robotstudio_so101/so101.xml
   physics_timestep: 0.0041666667   # 1/240 s -> 30 Hz 제어에서 substep 8회
+  # 4-3 정합 결과 (results/alignment.md): 실물 8개 궤적에 맞춘 값. 시뮬 지연은 0 (낮은 kp + 마찰이 실물 지연과 처짐을 재현)
+  actuator_kp_scale: 0.03          # Menagerie kp 998.22 x 0.03 = 29.9
+  joint_frictionloss_scale: 5.0    # Menagerie 0.052 x 5 = 0.26 Nm
 joints: [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper]
 grasp_point_local: [0.005, 0.0, -0.093]   # gripper 바디 좌표계의 파지점 (두 집게 끝 사이, 끝에서 8 mm 위)
 
 control:
   hz: 30                      # TBD [30] Hz
-  max_delta_rad: [0.05, 0.05, 0.05, 0.05, 0.08, 0.10]   # 행동 1.0당 관절 변화량 (rad/step). 임시 기본값
+  # 행동 1.0당 관절 변화량 (rad/step). 실물 평가 속도 제한 30 deg/s (= robot.yaml 60 deg/s x speed 0.5)에 맞춤: 30/30 Hz = 1 deg/step
+  max_delta_rad: [0.017453, 0.017453, 0.017453, 0.017453, 0.017453, 0.017453]
   home_qpos: [0.0, -1.0, 1.0, 1.2, 0.0, 1.0]            # 에피소드 시작 자세 (rad). 임시 기본값
 
 episode:
@@ -24,7 +28,7 @@ cube:                         # 임시 기본값 (작업 정의서 값으로 교
   rgba: [0.9, 0.2, 0.2, 1.0]
 
 workspace:                    # 학습 시 큐브 초기 위치를 뽑는 영역 (m, 로봇 베이스 기준). 임시 기본값
-  x: [0.13, 0.26]
+  x: [0.13, 0.24]          # 2026-12-01: 0.26 -> 0.24 (평가 격자와 함께 축소)
   y: [-0.10, 0.10]
   min_dist_to_goal: 0.06
 

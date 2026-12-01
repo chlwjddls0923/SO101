@@ -75,6 +75,12 @@ class SO101PickPlaceEnv(gym.Env):
         self.fixed_jaw_geoms = {i for i in range(m.ngeom) if m.geom_bodyid[i] == grip_body and m.geom_contype[i] + m.geom_conaffinity[i] > 0}
         self.moving_jaw_geoms = {i for i in range(m.ngeom) if m.geom_bodyid[i] == jaw_body and m.geom_contype[i] + m.geom_conaffinity[i] > 0}
 
+        # 정합 기본값 적용 (task.yaml model). DR 배율은 이 값을 기준으로 곱한다
+        mc = self.task["model"]
+        m.actuator_gainprm[self.act_ids, 0] *= mc.get("actuator_kp_scale", 1.0)
+        m.actuator_biasprm[self.act_ids, 1] *= mc.get("actuator_kp_scale", 1.0)
+        m.dof_frictionloss[self.dadr] *= mc.get("joint_frictionloss_scale", 1.0)
+        self._fric0 = m.dof_frictionloss[self.dadr].copy()
         # 기본값 (DR 배율의 기준)
         self.kp0 = m.actuator_gainprm[self.act_ids, 0].copy()
         self.cube_friction0 = m.geom_friction[self.cube_geom].copy()

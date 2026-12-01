@@ -59,8 +59,9 @@ def main():
         rows.append(run({k: C1[k]}, f"C1 중 {k}만")[0])
     oracle = {k: v for k, v in C1.items() if k not in ("joint_offset", "obs_noise")}
     rows.append(run(oracle, "오라클: C1에서 관절 오프셋·관측 노이즈 제외 (물리 조건만)")[0])
-    pd.DataFrame(rows).to_csv(PROJECT_ROOT / "results/ik_c1_analysis.csv", index=False)
-    pd.DataFrame(eps).to_csv(PROJECT_ROOT / "results/ik_c1_episodes.csv", index=False)
+    tag = sys.argv[1] if len(sys.argv) > 1 else ""
+    pd.DataFrame(rows).to_csv(PROJECT_ROOT / f"results/ik_c1_analysis{tag}.csv", index=False)
+    pd.DataFrame(eps).to_csv(PROJECT_ROOT / f"results/ik_c1_episodes{tag}.csv", index=False)
 
 
 if __name__ == "__main__":

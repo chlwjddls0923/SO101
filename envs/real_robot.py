@@ -115,13 +115,28 @@ class RealArm:
         if not bus.is_calibrated:
             bus.disconnect(False)
             raise RuntimeError("모터 캘리브레이션이 파일과 다릅니다. 진행하지 않습니다.")
-        bus.disable_torque()
-        present = bus.sync_read("Present_Position", normalize=False)
-        bus.sync_write("Goal_Position", present, normalize=False)   # 토크 켤 때 튀지 않게
-        self.robot.configure()                                      # LeRobot 기본 설정 후 토크 켬
         tl = int(self.safety["torque_limit_body"])
-        for n in NAMES[:5]:
-            bus.write("Torque_Limit", n, tl)                         # RAM 값, 전원을 끄면 초기화
+        last = None
+        for attempt in range(1, 4):   # 순간 통신 끊김에 대비해 최대 3회
+            try:
+                bus.disable_torque(num_retry=2)
+                present = bus.sync_read("Present_Position", normalize=False, num_retry=2)
+                bus.sync_write("Goal_Position", present, normalize=False, num_retry=2)   # 토크 켤 때 튀지 않게
+                self.robot.configure()                                                 # LeRobot 기본 설정 후 토크 켬
+                for n in NAMES[:5]:
+                    bus.write("Torque_Limit", n, tl, num_retry=2)                      # RAM 값, 전원을 끄면 초기화
+                last = None
+                break
+            except Exception as e:  # noqa: BLE001
+                last = e
+                print(f"[connect] 통신 오류 (시도 {attempt}/3): {e}", flush=True)
+                time.sleep(0.5)
+        if last is not None:
+            try:
+                bus.disable_torque(num_retry=5)        # 일부 모터만 토크가 켜진 채 남지 않게
+            finally:
+                bus.port_handler.closePort()
+            raise RuntimeError(f"연결 실패, 모든 모터 토크를 끄고 종료합니다: {last}")
         print(f"[connect] torque on, body Torque_Limit={tl}/1000, gripper=LeRobot 기본(Max_Torque 500)", flush=True)
 
     # ---------- 읽기 / 쓰기 ----------

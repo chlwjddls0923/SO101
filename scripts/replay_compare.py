@@ -5,6 +5,8 @@
   sine_all   : 6관절 동시 10도, 0.5 Hz, 4주기
   sine_large : 2~4번(어깨/팔꿈치/손목) 동시 20도, 0.15 Hz, 2주기 (중력 부하)
   pickplace  : IK 규칙 정책이 시뮬(C0)에서 낸 관절 목표 (큐브 없이 재생)
+  pickplace_high : pickplace와 같되 모든 목표 높이 +1.5 cm (100% 속도용, 집게 끝 최저 약 2 cm)
+  sine_large_hold : 상자를 쥔 채 2~4번 동시 8도 (집게를 열고 10초 대기 -> 2초 동안 닫기 -> 사인파). 파지점 7 cm 이상
 속도: speed_scale만큼 시간을 늘린다(0.25면 4배 느리게). 명령 열은 속도 제한을 미리 적용해 시뮬/실물에 똑같이 보낸다.
 
 예:
@@ -44,10 +46,16 @@ def base_traj(name: str) -> np.ndarray:
         return sine(10, 0.5, 4, np.ones(6))
     if name == "sine_large":
         return sine(20, 0.15, 2, np.array([0, 1, 1, 1, 0, 0.0]))
-    if name == "pickplace":
+    if name == "sine_large_hold":
+        # 상자를 쥔 상태의 중력 부하 비교: 앞 2초 동안 집게를 닫고(상자에 닿으면 멈춤), 이후 sine_large (집게 닫힘 유지)
+        base = sine(8, 0.15, 2, np.array([0, 1, 1, 1, 0, 0.0]))   # 상자(높이 6 cm)가 테이블에 닿지 않게 진폭 8도
+        base[:, 5] = 0.0
+        close = np.linspace(Q0, np.append(Q0[:5], 0.0), 60)
+        return np.vstack([close, base])
+    if name in ("pickplace", "pickplace_high"):
         from envs.scripted import ScriptedPickPlace
-        env = SO101PickPlaceEnv("configs/dr/c0.yaml")
-        sp = ScriptedPickPlace(env)
+        env = SO101PickPlaceEnv("configs/dr/c0.yaml", task_config="configs/task_raw.yaml")   # 정합 때 쓴 궤적 그대로 고정
+        sp = ScriptedPickPlace(env, z_offset=0.015 if name == "pickplace_high" else 0.0)
         obs, _ = env.reset(seed=0, options={"object_xy": (0.20, 0.0)})
         sp.reset()
         out = []
@@ -72,6 +80,10 @@ def make_commands(name: str, speed: float, arm: RealArm) -> np.ndarray:
     for k in range(1, len(q)):
         out.append(out[-1] + np.clip(q[k] - out[-1], -step, step))
     cmds = np.array(out)
+    if name.endswith("_hold"):   # 쥔 물체는 안전 검사가 모르므로 파지점 최저 7 cm를 따로 요구
+        hmin = min(arm.grasp_point(c)[2] for c in cmds)
+        if hmin < 0.07:
+            raise RuntimeError(f"궤적 {name}: 물체를 쥔 상태에서 파지점 {hmin * 100:.1f} cm < 7 cm")
     for k, c in enumerate(cmds):
         why = arm.check(c, cmds[k - 1] if k else None)
         if why:
@@ -80,7 +92,8 @@ def make_commands(name: str, speed: float, arm: RealArm) -> np.ndarray:
 
 
 def run_sim(cmds: np.ndarray, kp_scale=1.0, delay_s=0.0, fric_scale=1.0) -> np.ndarray:
-    env = SO101PickPlaceEnv({"name": "A", "params": {
+    # kp_scale/fric_scale은 Menagerie 기본값(정합 전, configs/task_raw.yaml) 대비 배율
+    env = SO101PickPlaceEnv(task_config="configs/task_raw.yaml", dr_config={"name": "A", "params": {
         "kp_scale": {"type": "constant", "value": kp_scale, "unit": "scale"},
         "control_delay": {"type": "constant", "value": delay_s * 1000, "unit": "ms"}}})
     env.reset(seed=0, options={"object_xy": (0.35, -0.25)})
@@ -102,9 +115,20 @@ def run_sim(cmds: np.ndarray, kp_scale=1.0, delay_s=0.0, fric_scale=1.0) -> np.n
     return np.array(meas)
 
 
-def run_arm(arm: RealArm, cmds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def run_arm(arm: RealArm, cmds: np.ndarray, insert_wait: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
     print(f"[move] 시작 자세로 천천히 이동 (최대 {np.rad2deg(arm.max_step(1)):.0f} deg/s)", flush=True)
     arm.move_to(cmds[0])
+    if insert_wait > 0:
+        import subprocess
+        msg = f"상자를 집게 사이에 넣고 손을 떼세요. {insert_wait:.0f}초 뒤 집게가 닫힙니다"
+        print("[hold] " + msg, flush=True)
+        if not arm.sim:
+            subprocess.Popen(["say", "-v", "Yuna", msg])
+        t_end = time.time() + insert_wait
+        while time.time() < t_end:
+            arm.command(cmds[0], 1 / HZ)
+            if not arm.sim:
+                time.sleep(1 / HZ)
     meas, ts = [], []
     dt = 1 / HZ
     t_start = time.time()
@@ -174,7 +198,7 @@ def main():
             arm.estop = es
             for n, cmds in plans.items():
                 print(f"\n=== {n} ({len(cmds) / HZ:.1f} s) — 멈추려면 아무 키나 누르세요", flush=True)
-                meas_r, ts = run_arm(arm, cmds)
+                meas_r, ts = run_arm(arm, cmds, insert_wait=10.0 if n.endswith("_hold") and not arm.sim else 0.0)
                 meas_s = run_sim(cmds)
                 mr, ms = metrics(cmds, meas_r), metrics(cmds, meas_s)
                 sr = np.sqrt((np.rad2deg(meas_r - meas_s) ** 2).mean(0))
