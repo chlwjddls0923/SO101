@@ -131,5 +131,7 @@ bash scripts/train_all.sh "C0 C1" "0 1 2"                    # 조건 x 시드 �
 ```bash
 .venv/bin/python scripts/make_aruco_sheets.py                    # 인쇄용 PDF 다시 만들기
 .venv/bin/python scripts/calib_camera.py --camera 0 --seconds 40  # 렌즈 보정 -> configs/camera/intrinsics.yaml
+# 인쇄 대신 화면에 띄울 때: docs/aruco/charuco_screen.png 를 전체 화면으로 띄우고, 칸 한 변을 자로 재서 m 단위로 넣는다
+.venv/bin/python scripts/calib_camera.py --camera 0 --seconds 40 --square-m 0.0xx
 .venv/bin/python scripts/aruco_check.py --camera 0 --frames 300 --save results/aruco_check_cam0.json   # 검출률, 흔들림(mm)
 ```

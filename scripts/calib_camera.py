@@ -24,9 +24,14 @@ def main():
     ap.add_argument("--camera", type=int, default=None)
     ap.add_argument("--seconds", type=float, default=40)
     ap.add_argument("--interval", type=float, default=0.5)
+    ap.add_argument("--square-m", type=float, default=None,
+                    help="화면에 띄운 보드처럼 칸 크기가 인쇄본과 다를 때 실측 칸 한 변(m). 마커 크기는 같은 비율로 맞춘다")
     args = ap.parse_args()
     cfg = load_yaml("configs/aruco.yaml")
-    ch = cfg["charuco"]
+    ch = dict(cfg["charuco"])
+    if args.square_m:
+        ch["marker_m"] = ch["marker_m"] * args.square_m / ch["square_m"]
+        ch["square_m"] = args.square_m
     d = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, cfg["dictionary"]))
     ids = np.arange(ch["first_id"], ch["first_id"] + (ch["squares_x"] * ch["squares_y"]) // 2)
     board = cv2.aruco.CharucoBoard((ch["squares_x"], ch["squares_y"]), ch["square_m"], ch["marker_m"], d, ids=ids)
@@ -60,7 +65,7 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(yaml.safe_dump({"camera_index": cam_i, "image_size": list(size), "K": K.tolist(),
                                    "dist": dist.ravel().tolist(), "rms_reproj_px": float(rms),
-                                   "frames_used": len(objp), "date": time.strftime("%Y-%m-%d")}))
+                                   "frames_used": len(objp), "square_m": ch["square_m"], "date": time.strftime("%Y-%m-%d")}))
     print(f"rms reprojection error {rms:.3f} px, frames {len(objp)} -> {out}")
 
 
