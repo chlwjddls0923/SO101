@@ -1,0 +1,32 @@
+# Python / 환경
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# 학습 산출물 (커밋하지 않음)
+checkpoints/
+runs/
+wandb/
+*.tfevents.*
+events.out.tfevents.*
+outputs/
+results/*.log
+
+# 영상 / 대용량 데이터
+*.mp4
+data/raw/
+data/lerobot/
+data/datasets/
+
+# 외부 저장소 전체 클론 (필요한 SO-101 모델만 third_party/robotstudio_so101 로 복사해 커밋)
+third_party/mujoco_menagerie/
+
+# 개인정보가 들어 있는 팀 계획서 (공개 레포에 올리지 않음)
+서식_*.pdf
+*.pdf
+
+# 비밀 정보
+.env
+*.token
