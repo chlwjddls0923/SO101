@@ -111,7 +111,7 @@ def run_arm(arm: RealArm, cmds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         arm.command(c, dt)
         meas.append(arm.read_q())
         ts.append(time.time() - t_start)
-        if not arm.sim:
+        if not arm.sim or arm.realtime:
             time.sleep(max(0.0, t_start + (k + 1) * dt - time.time()))
     return np.array(meas), np.array(ts)
 
@@ -147,9 +147,11 @@ def main():
     g.add_argument("--real", action="store_true", help="실물 팔로워 구동")
     ap.add_argument("--speed", type=float, required=True)
     ap.add_argument("--traj", nargs="+", default=["sine_seq", "sine_all", "sine_large", "pickplace"])
+    ap.add_argument("--realtime", action="store_true", help="dry-run도 실제 시간 속도로 (비상정지 시험용)")
     args = ap.parse_args()
 
     arm = RealArm(sim=args.dry_run, speed_scale=args.speed)
+    arm.realtime = args.realtime
     plans = {n: make_commands(n, args.speed, arm) for n in args.traj}
     print(f"관절 한계(sim deg, 여유 포함): {np.round(np.rad2deg(arm.q_lo)).tolist()} ~ {np.round(np.rad2deg(arm.q_hi)).tolist()}")
     for n, c in plans.items():
