@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # 조건별 BC v3 (2026-12-02 새벽): 학생 관측을 실물 관측 방식(검출 지연 + 카메라 가림 시 마지막 값 + 쥔 뒤 파지점)으로 학습.
 # v2(checkpoints/BCcond_*)는 그대로 두고 checkpoints/BCcond3_*에 저장. 세 조건 같은 방식 -> 비교 공정성 유지.
+# 사용: bash scripts/overnight_v3.sh [조건들]  (기본 "C0raw C0sysid C1", C2: bash scripts/overnight_v3.sh C2)
 set -uo pipefail
+CONDS=${1:-"C0raw C0sysid C1"}
 cd "$(dirname "$0")/.."
 mkdir -p logs
 pipeline() {
@@ -19,8 +21,8 @@ pipeline() {
   .venv/bin/python scripts/eval_obs_pipeline.py --conds "BCcond3_${c}" --reps 3 --tag "_v3_${c}" > "logs/obs3_${c}.log" 2>&1
 }
 echo "[시작] $(date '+%H:%M')"
-for c in C0raw C0sysid C1; do pipeline "$c" & done
+for c in $CONDS; do pipeline "$c" & done
 wait
 .venv/bin/python scripts/eval_obs_pipeline.py --summarize 2>&1 | grep -v Warn
-.venv/bin/python scripts/eval_sim.py --conds BCcond3_C0raw BCcond3_C0sysid BCcond3_C1 --envs C0raw C0 C1 --episodes 200 --tag _bccond_v3 2>&1 | grep -v Warn | tail -3
+.venv/bin/python scripts/eval_sim.py --conds $(for c in $CONDS; do printf "BCcond3_%s " "$c"; done) --envs C0raw C0 C1 C2 --episodes 200 --tag "_bccond_v3_$(echo $CONDS | tr " " "_")" 2>&1 | grep -v Warn | tail -3
 echo "[끝] $(date '+%H:%M')"

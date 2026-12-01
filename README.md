@@ -179,7 +179,8 @@ bash scripts/run_cond_bc.sh "C0raw C0sysid C1" 2900          # 위 과정 전체
 .venv/bin/python scripts/measure_detection.py                     # 10곳 배치 -> 흩어짐, 사람 배치 오차
 .venv/bin/python scripts/measure_repeatability.py --real          # 관절 반복 10회 (로봇 움직임)
 .venv/bin/python scripts/build_c2.py                              # -> configs/dr/c2_measured.yaml
-bash scripts/run_cond_bc.sh "C2" 2900                             # C2 조건별 BC (시드 10개)
+bash scripts/run_cond_bc.sh "C2" 2900                             # C2 조건별 BC v2 (시드 10개)
+bash scripts/overnight_v3.sh C2                                   # 또는 C2 v3 (실물 관측 방식 학습, 실물 평가를 v3로 할 때)
 ```
 (쥔 채 검출하는 `calib_handeye.py`는 집게가 윗면을 가려 실물에서 쓰지 못했다.)
 
@@ -193,7 +194,8 @@ bash scripts/run_cond_bc.sh "C2" 2900                             # C2 조건별
 bash scripts/overnight_v3.sh                                                   # v3: 실물 관측 방식으로 학생 학습 (BCcond3_*, 시드 10개) -> results/bccond_v3_summary.md
 .venv/bin/python scripts/eval_real.py --dry-run                                # 실물용 제어 루프를 시뮬에 연결해 절차 검증
 .venv/bin/python scripts/eval_real.py --real --conds C0sysid --positions 7 12  # 첫 실물 시험 (실행 전 설명/확인)
-.venv/bin/python scripts/eval_real.py --real                                   # 본 평가 (4조건 x 20곳, 이어하기 가능) -> results/real_eval/trials.csv
+.venv/bin/python scripts/eval_real.py --real                                   # 본 평가 (v3 정책: --policy-prefix BCcond3)
+# 본 평가 (4조건 x 20곳, 이어하기 가능) -> results/real_eval/trials.csv
 .venv/bin/python scripts/analyze_real.py                                       # Wilson CI, Fisher 검정, 실패 유형 -> results/real_eval/summary.md/.png
 ```
 한계: [results/c2_measurement_limits.md](results/c2_measurement_limits.md)

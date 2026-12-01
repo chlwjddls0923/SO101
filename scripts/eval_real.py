@@ -44,9 +44,9 @@ OUT_CSV = PROJECT_ROOT / "results/real_eval/trials.csv"
 OUT_NPZ = PROJECT_ROOT / "data/real_eval"
 
 
-def pick_seed(cond: str) -> Path | None:
-    """검증 롤아웃 성공률이 중앙값인 시드 (동률이면 번호가 작은 쪽)."""
-    root = PROJECT_ROOT / "checkpoints" / f"BCcond_{cond}"
+def pick_seed(cond: str, prefix: str = "BCcond") -> Path | None:
+    """검증 롤아웃 성공률이 중앙값인 시드 (동률이면 번호가 작은 쪽). prefix: BCcond(v2) / BCcond3(v3, 실물 관측 방식 학습)."""
+    root = PROJECT_ROOT / "checkpoints" / f"{prefix}_{cond}"
     dirs = sorted(p for p in root.glob("seed*") if (p / "final.zip").exists())
     if not dirs:
         return None
@@ -152,6 +152,7 @@ def main():
     ap.add_argument("--speed", type=float, default=0.5, help="속도 배율. 0.5 = 관절당 30 deg/s = 정책 최대 속도")
     ap.add_argument("--order-seed", type=int, default=2026)
     ap.add_argument("--allow-load", action="store_true")
+    ap.add_argument("--policy-prefix", default="BCcond", help="BCcond(v2) 또는 BCcond3(v3, 실물 관측 방식으로 학습)")
     ap.add_argument("--tag", default="", help="출력 파일 접미사 (시험용: _test)")
     args = ap.parse_args()
     real = args.real
@@ -174,9 +175,9 @@ def main():
 
     pols = {}
     for c in args.conds:
-        d = pick_seed(c)
+        d = pick_seed(c, args.policy_prefix)
         if d is None:
-            print(f"[skip] {c}: 체크포인트 없음 (checkpoints/BCcond_{c})")
+            print(f"[skip] {c}: 체크포인트 없음 (checkpoints/{args.policy_prefix}_{c})")
             continue
         pols[c] = (d.name, PolicyRunner(d))
         print(f"[policy] {c}: {d.parent.name}/{d.name}")
@@ -348,7 +349,7 @@ def main():
                 ftype = classify_failure(False, obj_est, obj_est, np.array(log["gp"]), np.array(log["q"])[:, 5], goal_xy, rest_z, 1 / HZ, fcfg)
             dmin = float(np.min(np.linalg.norm(np.array(log["gp"]) - np.array(log["obj"]), axis=1))) if log["gp"] else np.nan
             loop = np.array(log["loop_ms"][1:]) if len(log["loop_ms"]) > 2 else np.array([np.nan])
-            row = {"pos_id": pid, "cond": cond, "round": args.round, "policy": f"BCcond_{cond}/{seed_name}", "x": x, "y": y,
+            row = {"pos_id": pid, "cond": cond, "round": args.round, "policy": f"{args.policy_prefix}_{cond}/{seed_name}", "x": x, "y": y,
                    "start_x": float(start_xyz[0]), "start_y": float(start_xyz[1]),
                    "start_yaw_deg": float(np.degrees(start_yaw)), "place_err_x_mm": float(place_err[0]), "place_err_y_mm": float(place_err[1]),
                    "status": status, "success_auto": success, "success": success, "failure_type": ftype or "",
