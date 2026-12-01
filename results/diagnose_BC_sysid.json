@@ -1,0 +1,94 @@
+{
+  "nq": {
+    "arm_only_so101.xml": 6,
+    "env_with_cube": 13
+  },
+  "scripted_eval_grid": {
+    "n": 50,
+    "success_rate": 1.0,
+    "failure_types": {
+      "success": 50
+    },
+    "reach_within_1cm_rate": 1.0,
+    "reach_within_3cm_rate": 1.0,
+    "min_reach_mm_median": 0.8018522560819874,
+    "grasped_rate": 1.0,
+    "lifted_2cm_rate": 1.0,
+    "obj_within_2cm_of_goal_rate": 1.0,
+    "end_gripper_open_rate": 1.0,
+    "return_mean": 2658.7191500018416
+  },
+  "scripted_train_dist": {
+    "n": 50,
+    "success_rate": 1.0,
+    "failure_types": {
+      "success": 50
+    },
+    "reach_within_1cm_rate": 1.0,
+    "reach_within_3cm_rate": 1.0,
+    "min_reach_mm_median": 0.7187032653927401,
+    "grasped_rate": 1.0,
+    "lifted_2cm_rate": 1.0,
+    "obj_within_2cm_of_goal_rate": 1.0,
+    "end_gripper_open_rate": 1.0,
+    "return_mean": 2669.522812876255
+  },
+  "ppo_det_eval_grid": {
+    "n": 50,
+    "success_rate": 0.6,
+    "failure_types": {
+      "drop": 12,
+      "success": 30,
+      "grasp": 8
+    },
+    "reach_within_1cm_rate": 1.0,
+    "reach_within_3cm_rate": 1.0,
+    "min_reach_mm_median": 1.5759432273921936,
+    "grasped_rate": 0.88,
+    "lifted_2cm_rate": 0.84,
+    "obj_within_2cm_of_goal_rate": 0.6,
+    "end_gripper_open_rate": 0.92,
+    "return_mean": 1886.2831845200976
+  },
+  "ppo_det_train_dist": {
+    "n": 50,
+    "success_rate": 0.78,
+    "failure_types": {
+      "success": 39,
+      "drop": 6,
+      "grasp": 3,
+      "other": 2
+    },
+    "reach_within_1cm_rate": 1.0,
+    "reach_within_3cm_rate": 1.0,
+    "min_reach_mm_median": 1.5186232693722692,
+    "grasped_rate": 0.96,
+    "lifted_2cm_rate": 0.94,
+    "obj_within_2cm_of_goal_rate": 0.76,
+    "end_gripper_open_rate": 0.92,
+    "return_mean": 2228.883413874692
+  },
+  "ppo_stoch_train_dist": {
+    "n": 50,
+    "success_rate": 0.64,
+    "failure_types": {
+      "success": 32,
+      "drop": 6,
+      "grasp": 5,
+      "other": 7
+    },
+    "reach_within_1cm_rate": 1.0,
+    "reach_within_3cm_rate": 1.0,
+    "min_reach_mm_median": 2.1362113638051348,
+    "grasped_rate": 0.86,
+    "lifted_2cm_rate": 0.8,
+    "obj_within_2cm_of_goal_rate": 0.68,
+    "end_gripper_open_rate": 0.9,
+    "return_mean": 1880.2471861558238
+  },
+  "train_speed": {
+    "wall_s": 65.7,
+    "pairs": 1015660,
+    "epochs": 60
+  }
+}

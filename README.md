@@ -188,6 +188,9 @@ bash scripts/run_cond_bc.sh "C2" 2900                             # C2 조건별
 ```bash
 .venv/bin/python scripts/gap_injection.py --conds BCcond_C0raw --tag _C0raw   # 정합 시뮬에 gap 원인을 하나씩 주입 (조건별로 실행)
 .venv/bin/python scripts/gap_injection.py --summarize                          # -> results/gap_injection.md
+.venv/bin/python scripts/eval_obs_pipeline.py --conds BCcond_C0sysid --tag _C0sysid  # 실물 관측 방식(지연/가림/쥔 뒤 파지점) 재현 평가
+.venv/bin/python scripts/eval_obs_pipeline.py --summarize                      # -> results/obs_pipeline.md
+bash scripts/overnight_v3.sh                                                   # v3: 실물 관측 방식으로 학생 학습 (BCcond3_*, 시드 10개) -> results/bccond_v3_summary.md
 .venv/bin/python scripts/eval_real.py --dry-run                                # 실물용 제어 루프를 시뮬에 연결해 절차 검증
 .venv/bin/python scripts/eval_real.py --real --conds C0sysid --positions 7 12  # 첫 실물 시험 (실행 전 설명/확인)
 .venv/bin/python scripts/eval_real.py --real                                   # 본 평가 (4조건 x 20곳, 이어하기 가능) -> results/real_eval/trials.csv
