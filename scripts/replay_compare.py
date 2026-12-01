@@ -79,12 +79,13 @@ def make_commands(name: str, speed: float, arm: RealArm) -> np.ndarray:
     return cmds
 
 
-def run_sim(cmds: np.ndarray, kp_scale=1.0, delay_s=0.0) -> np.ndarray:
+def run_sim(cmds: np.ndarray, kp_scale=1.0, delay_s=0.0, fric_scale=1.0) -> np.ndarray:
     env = SO101PickPlaceEnv({"name": "A", "params": {
         "kp_scale": {"type": "constant", "value": kp_scale, "unit": "scale"},
         "control_delay": {"type": "constant", "value": delay_s * 1000, "unit": "ms"}}})
     env.reset(seed=0, options={"object_xy": (0.35, -0.25)})
     m, d = env.model, env.data
+    m.dof_frictionloss[env.dadr] = env._fric0 * fric_scale if hasattr(env, "_fric0") else m.dof_frictionloss[env.dadr] * fric_scale
     d.qpos[env.qadr] = cmds[0]
     d.qvel[:] = 0
     d.ctrl[env.act_ids] = cmds[0]
