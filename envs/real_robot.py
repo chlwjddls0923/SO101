@@ -204,16 +204,22 @@ class RealArm:
         now = time.perf_counter()
         if not hasattr(self, "ticks"):
             self.ticks = []
-        self.ticks.append((now, dt))
+        self.ticks.append((now, dt, getattr(self, "_seg", 0)))
+
+    def new_segment(self):
+        """연속 제어 구간 구분 (도착 후 대기, 검출 같은 의도한 멈춤을 주기에 섞지 않기 위함)."""
+        self._seg = getattr(self, "_seg", 0) + 1
 
     def timing_summary(self) -> dict:
         """연속된 command 호출 사이 간격(ms). 1초 넘는 간격(대기/측정 구간)은 루프 끊김으로 보고 제외."""
         t = getattr(self, "ticks", [])
         if len(t) < 3:
             return {}
-        per = np.diff([x[0] for x in t]) * 1000
+        tt = np.array([x[0] for x in t])
+        seg = np.array([x[2] if len(x) > 2 else 0 for x in t])
+        same = seg[1:] == seg[:-1]
+        per = (np.diff(tt) * 1000)[same]          # 같은 연속 구간 안의 명령 간격만
         nominal = 1000 * float(np.median([x[1] for x in t]))
-        per = per[per < 1000]
         return {"nominal_ms": round(nominal, 2), "n": int(len(per)), "mean_ms": round(float(per.mean()), 2),
                 "std_ms": round(float(per.std()), 2), "p99_ms": round(float(np.percentile(per, 99)), 2),
                 "max_ms": round(float(per.max()), 2), "over_1p5x": int((per > 1.5 * nominal).sum())}
@@ -230,6 +236,7 @@ class RealArm:
                 settle: float = 1.0):
         """속도 제한 안에서 q_goal까지 천천히 이동. 도착 후 settle초 대기 (경유점은 짧게)."""
         dt = 1.0 / hz
+        self.new_segment()
         t_end = time.time() + timeout
         while time.time() < t_end:
             t0 = time.time()
@@ -284,6 +291,7 @@ class RealArm:
         """집게를 천천히 닫다가 물체에 막혀 멈추면(측정 각도가 0.3초 동안 0.5도 미만 변화) 그 각도 - squeeze를 목표로 고정.
         완전히 닫힐 때까지 막히지 않으면 None(물체 없음). 반환: 고정한 집게 목표. 과부하 방지(2026-12-02 집게 과부하 오류)."""
         dt = 1.0 / hz
+        self.new_segment()
         q = np.append(q_arm[:5], closed)
         hist = []
         t_end = time.time() + timeout
