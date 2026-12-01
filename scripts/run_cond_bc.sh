@@ -24,4 +24,4 @@ pipeline() {
 }
 for c in $CONDS; do pipeline "$c" & done
 wait
-.venv/bin/python scripts/eval_sim.py --conds $(for c in $CONDS; do printf "BCcond_%s " "$c"; done) --envs C0raw C0 C1 --episodes 200 --tag _bccond_v2 2>&1 | grep -v Warn
+.venv/bin/python scripts/eval_sim.py --conds $(for c in $CONDS; do printf "BCcond_%s " "$c"; done) --envs C0raw C0 C1 C2 --episodes 200 --tag "_bccond_$(echo $CONDS | tr " " "_")" 2>&1 | grep -v Warn
