@@ -1,0 +1,14 @@
+# Python 3.11 (Homebrew python3.11로 검증, 2026-12-01)
+lerobot[feetech]==0.4.4
+mujoco==4.0.1
+gymnasium==1.4.0
+stable-baselines3==2.9.2
+torch==2.10.0
+tensorboard==2.21.0
+numpy==2.2.6
+scipy==1.17.1
+pandas==3.1.2
+matplotlib==3.11.2
+PyYAML==6.0.4
+imageio==2.38.2
+pytest==9.2.0
