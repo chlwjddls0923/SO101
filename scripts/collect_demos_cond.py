@@ -2,7 +2,8 @@
 
 12/3까지 PPO가 BC를 넘지 못하면 PPO 대신 이 방식으로 조건(C0raw, C0sysid, C1, C2)을 비교한다.
 - 환경: configs/train.yaml conditions의 DR 설정 + task_overrides (C0raw는 기본 동역학)
-- IK 정책은 그 조건의 관측(노이즈, 편향 포함)을 보고 행동한다. 라벨 = IK 행동, 실행 = 라벨 + DART 노이즈(선택)
+- 비대칭 교사-학생(기본): IK 교사는 참값 상태로 행동을 계산하고, 학생 입력은 같은 스텝의 노이즈 관측. 라벨 = 교사 행동,
+  실행 = 라벨 + DART 노이즈. (--teacher noisy: 교사도 노이즈 관측, 2026-12-01 첫 실행 방식)
 - 조건 사이 공정성을 위해 성공 에피소드 수를 같게(--n-success) 맞추고, 시도 수와 성공률을 함께 기록
 예: python scripts/collect_demos_cond.py --cond C1 --n-success 2900
     python scripts/train_bc.py --demos data/demos/C1_ik_success.npz --out checkpoints/BCcond_C1
@@ -33,6 +34,8 @@ def main():
     ap.add_argument("--exec-noise", type=float, default=None, help="DART 실행 노이즈 (기본: configs/bc.yaml 값)")
     ap.add_argument("--seed", type=int, default=123)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--teacher", choices=["privileged", "noisy"], default="privileged",
+                    help="privileged(기본): 교사는 참값 상태(실제 관절각, 실제 물체 위치, 오프셋 보정)로 행동, 학생 입력은 노이즈 관측. noisy: 교사도 노이즈 관측")
     args = ap.parse_args()
 
     tr, bc = load_yaml("configs/train.yaml"), load_yaml("configs/bc.yaml")
@@ -49,8 +52,8 @@ def main():
         sp.reset()
         eo, ea = [], []
         while True:
-            a = sp(obs)
-            eo.append(obs)
+            a = sp.teacher() if args.teacher == "privileged" else sp(obs)
+            eo.append(obs)   # 학생 입력 = 환경 관측(노이즈, 편향, 관절 오프셋 포함)
             ea.append(a)
             a_exec = np.clip(a + rng.normal(0, noise, a.shape), -1, 1) if noise > 0 else a
             obs, r, te, tr_, info = env.step(a_exec)
@@ -68,7 +71,7 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out, obs=np.array(O, np.float32), act=np.array(A, np.float32), ep=np.array(E))
     summ = {"cond": args.cond, "dr_config": dr_cfg, "task_config": task_cfg, "attempts": k, "successes": n_ok,
-            "success_rate": n_ok / max(k, 1), "pairs": len(O), "exec_noise_std": noise, "seed": args.seed,
+            "success_rate": n_ok / max(k, 1), "pairs": len(O), "exec_noise_std": noise, "seed": args.seed, "teacher": args.teacher,
             "reached_target": n_ok >= args.n_success, "wall_s": round(time.time() - t0, 1)}
     out.with_suffix(".json").write_text(json.dumps(summ, indent=2))
     print(json.dumps(summ))

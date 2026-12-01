@@ -88,7 +88,18 @@ class ScriptedPickPlace:
         ]
         return wp
 
-    def __call__(self, obs) -> np.ndarray:
+    def privileged_obs(self) -> np.ndarray:
+        """비대칭 교사용 참값 관측: 실제 관절각(오프셋 없음), 실제 물체 위치(노이즈/편향 없음)."""
+        e = self.env
+        return e.build_obs(e._q_true(), e.obj_pos(), e.goal_pos,
+                           e.task["failure"]["gripper_closed_max"], e.task["success"]["gripper_open_min"])
+
+    def teacher(self) -> np.ndarray:
+        """비대칭 교사: 참값 상태로 계획하고, 행동은 정책이 내는 명령 기준(보고 각도 = 실제 - 관절 오프셋)으로 바꿔 낸다.
+        학생(BC)은 같은 스텝의 노이즈 관측(env의 obs)을 입력으로 이 행동을 배운다."""
+        return self.__call__(self.privileged_obs(), offset=self.env.params.joint_offset)
+
+    def __call__(self, obs, offset=None) -> np.ndarray:
         wp = self._plan(obs)
         if self.phase >= len(wp):
             return np.zeros(6, np.float32)
@@ -97,7 +108,8 @@ class ScriptedPickPlace:
             q5 = self.ik.solve(pos, obs[:5])
             self.q_goal = np.append(q5, grip)
         q = obs[:6]
-        a = np.clip((self.q_goal - self.env.target) / self.env.max_delta, -1, 1)
+        goal_cmd = self.q_goal if offset is None else self.q_goal - offset   # 참값 목표 -> 명령(보고 각도) 기준
+        a = np.clip((goal_cmd - self.env.target) / self.env.max_delta, -1, 1)
         # 팔은 실제 각도로, 그리퍼는 명령 도달로 판정 (물체를 쥐면 그리퍼는 목표각까지 못 감)
         tol = self.pass_tol if cond == "pass" else 0.03   # 경유점은 멈추지 않고 지나감 (BC가 경유점에서 멈추는 문제 방지)
         reached = (np.max(np.abs(self.q_goal[:5] - q[:5])) < tol
