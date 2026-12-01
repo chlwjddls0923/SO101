@@ -1,48 +1,63 @@
 {
-  "trials": 4,
+  "trials": 10,
   "speed": 0.5,
   "target_deg": [
-    -0.15,
-    -17.95,
-    27.93,
-    80.01,
-    0.03,
+    -0.3,
+    -22.47,
+    32.02,
+    80.45,
+    0.1,
     45.84
   ],
   "mean_deg": [
     0.0,
-    0.598,
-    0.673,
-    0.004,
+    0.535,
+    0.674,
+    0.003,
     -0.0,
-    0.005
+    0.001
   ],
   "std_deg": [
-    0.419,
-    0.374,
-    0.334,
-    0.291,
-    0.29,
-    0.017
+    0.383,
+    0.341,
+    0.304,
+    0.264,
+    0.264,
+    0.016
   ],
   "mean_by_side_deg": {
     "A": [
       0.363,
-      0.275,
-      0.961,
+      0.211,
+      0.962,
       -0.248,
       0.25,
-      0.013
+      0.005
     ],
     "B": [
       -0.363,
-      0.922,
-      0.384,
-      0.257,
+      0.858,
+      0.385,
+      0.253,
       -0.251,
-      -0.003
+      -0.004
     ]
   },
   "mode": "dry-run",
-  "date": "2026-12-01 18:59"
+  "control_timing": {
+    "nominal_ms": 33.33,
+    "n": 903,
+    "mean_ms": 0.08,
+    "std_ms": 0.03,
+    "p99_ms": 0.17,
+    "max_ms": 0.24,
+    "over_1p5x": 0
+  },
+  "busy_processes": [
+    "88367 /opt/homebrew/Cellar/python@3.11/3.11.13/Frameworks/Python.framework/Versions/3.11/Resources/Python.app/Contents/MacOS/Python scripts/train.py --cond C0sysid --seed 1",
+    "88428 /opt/homebrew/Cellar/python@3.11/3.11.13/Frameworks/Python.framework/Versions/3.11/Resources/Python.app/Contents/MacOS/Python scripts/collect_demos_cond.py --cond C0raw --n-success 2900 --max-attempts 20000",
+    "88429 /opt/homebrew/Cellar/python@3.11/3.11.13/Frameworks/Python.framework/Versions/3.11/Resources/Python.app/Contents/MacOS/Python scripts/collect_demos_cond.py --cond C0sysid --n-success 2900 --max-attempts 20000",
+    "88430 /opt/homebrew/Cellar/python@3.11/3.11.13/Frameworks/Python.framework/Versions/3.11/Resources/Python.app/Contents/MacOS/Python scripts/collect_demos_cond.py --cond C1 --n-success 2900 --max-attempts 20000"
+  ],
+  "date": "2026-12-01 21:54"
 }

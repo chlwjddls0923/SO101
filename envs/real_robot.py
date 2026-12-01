@@ -176,6 +176,7 @@ class RealArm:
 
     def command(self, q_target: np.ndarray, dt: float) -> np.ndarray:
         """한 주기 명령. 범위로 자르고 속도 제한을 건 실제 명령값을 돌려준다. E-STOP이면 현재 자세 유지."""
+        self._log_tick(dt)
         if self.estop is not None and self.estop.stop.is_set():
             raise KeyboardInterrupt("E-STOP")
         q_target = np.clip(q_target, self.q_lo, self.q_hi)
@@ -195,6 +196,25 @@ class RealArm:
             self.robot.send_action(self.jm.sim_to_real(q))
         self.last_cmd = q
         return q
+
+    # ---------- 제어 주기 기록 (측정 오염 확인용) ----------
+    def _log_tick(self, dt: float):
+        now = time.perf_counter()
+        if not hasattr(self, "ticks"):
+            self.ticks = []
+        self.ticks.append((now, dt))
+
+    def timing_summary(self) -> dict:
+        """연속된 command 호출 사이 간격(ms). 1초 넘는 간격(대기/측정 구간)은 루프 끊김으로 보고 제외."""
+        t = getattr(self, "ticks", [])
+        if len(t) < 3:
+            return {}
+        per = np.diff([x[0] for x in t]) * 1000
+        nominal = 1000 * float(np.median([x[1] for x in t]))
+        per = per[per < 1000]
+        return {"nominal_ms": round(nominal, 2), "n": int(len(per)), "mean_ms": round(float(per.mean()), 2),
+                "std_ms": round(float(per.std()), 2), "p99_ms": round(float(np.percentile(per, 99)), 2),
+                "max_ms": round(float(per.max()), 2), "over_1p5x": int((per > 1.5 * nominal).sum())}
 
     def hold(self):
         """현재 측정 자세를 목표로 다시 보내 그 자리에 멈춘다."""
@@ -230,3 +250,11 @@ class RealArm:
             input("\n[종료] 팔을 손으로 받친 뒤 Enter를 누르면 토크를 끕니다 (팔에 힘이 빠짐) ...")
         self.robot.bus.disconnect(disable_torque=True)
         print("[종료] 토크 꺼짐, 연결 해제", flush=True)
+
+
+def busy_processes() -> list[str]:
+    """학습/수집처럼 CPU를 많이 쓰는 프로세스 (실물 측정 전에 확인)."""
+    import subprocess
+    out = subprocess.run(["pgrep", "-fl", r"^[^ ]*[Pp]ython[^ ]* .*scripts/(train|train_bc|collect_demos|collect_demos_cond|eval_sim)\.py"],
+                         capture_output=True, text=True).stdout
+    return [l for l in out.splitlines() if l.strip()]

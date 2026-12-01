@@ -37,6 +37,7 @@ from envs.so101_pick_place import SO101PickPlaceEnv
 
 HZ = 30.0
 BOX_HALF_H = 0.0285
+BUSY: list = []
 MIN_BOX_BOTTOM = 0.04   # 쥔 상자 아래 끝 최저 높이 (m)
 
 
@@ -156,7 +157,13 @@ def main():
     g.add_argument("--real", action="store_true")
     ap.add_argument("--speed", type=float, default=0.5)
     ap.add_argument("--frames", type=int, default=20)
+    ap.add_argument("--allow-load", action="store_true", help="학습 중에도 실물 측정 허용 (권장하지 않음: 제어 주기가 흔들려 측정 오염)")
     args = ap.parse_args()
+    if getattr(args, "real", False) and not args.allow_load:
+        from envs.real_robot import busy_processes
+        busy = busy_processes()
+        if busy:
+            raise SystemExit("학습/수집이 실행 중입니다. 끝난 뒤(또는 멈춘 뒤) 실행하세요:\n  " + "\n  ".join(busy))
     arm = RealArm(sim=args.dry_run, speed_scale=args.speed)
     Q = poses(arm)
     gp_local = np.array(arm.task["grasp_point_local"])
@@ -232,6 +239,9 @@ def main():
         print("취소했습니다.")
         return
     rows = []
+    from envs.real_robot import busy_processes
+    global BUSY
+    BUSY = busy_processes()
     arm.connect()
     try:
         with EStop() as es:
@@ -313,9 +323,11 @@ def main():
     out = {"T_robot_cam": T.round(6).tolist(), "marker_in_gripper_m": o.round(5).tolist(),
            "residual_mm_per_pose": rn.round(2).tolist(), "residual_rms_mm": float(np.sqrt((rn ** 2).mean())),
            "residual_max_mm": float(rn.max()), "poses_used": len(rows), "camera_position_robot_m": T[:3, 3].round(4).tolist(), **extra,
-           "method": "hand-eye (순기구학 기준: 관절 오프셋 오차가 변환에 섞임)", "date": time.strftime("%Y-%m-%d %H:%M")}
+           "method": "hand-eye (순기구학 기준: 관절 오프셋 오차가 변환에 섞임)",
+           "control_timing": arm.timing_summary(), "busy_processes_at_start": BUSY, "date": time.strftime("%Y-%m-%d %H:%M")}
     (PROJECT_ROOT / "configs/camera/extrinsics.yaml").write_text(yaml.safe_dump(out, sort_keys=False, allow_unicode=True))
     (PROJECT_ROOT / "results/handeye_calib.json").write_text(json.dumps({**out, "rows": rows}, indent=2, ensure_ascii=False))
+    print(f"제어 주기: {out['control_timing']}")
     print(f"잔차 RMS {out['residual_rms_mm']:.2f} mm, 최대 {out['residual_max_mm']:.2f} mm, 자세 {len(rows)}개")
     print(f"카메라 위치(로봇 좌표) {out['camera_position_robot_m']} m, 그리퍼 안 마커 위치 {out['marker_in_gripper_m']} m")
 
