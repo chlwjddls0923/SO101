@@ -91,7 +91,7 @@ def make_commands(name: str, speed: float, arm: RealArm) -> np.ndarray:
     return cmds
 
 
-def run_sim(cmds: np.ndarray, kp_scale=1.0, delay_s=0.0, fric_scale=1.0) -> np.ndarray:
+def run_sim(cmds: np.ndarray, kp_scale=1.0, delay_s=0.0, fric_scale=1.0, payload_kg=0.0, force_scale=1.0) -> np.ndarray:
     # kp_scale/fric_scale은 Menagerie 기본값(정합 전, configs/task_raw.yaml) 대비 배율
     env = SO101PickPlaceEnv(task_config="configs/task_raw.yaml", dr_config={"name": "A", "params": {
         "kp_scale": {"type": "constant", "value": kp_scale, "unit": "scale"},
@@ -99,6 +99,15 @@ def run_sim(cmds: np.ndarray, kp_scale=1.0, delay_s=0.0, fric_scale=1.0) -> np.n
     env.reset(seed=0, options={"object_xy": (0.35, -0.25)})
     m, d = env.model, env.data
     m.dof_frictionloss[env.dadr] = env._fric0 * fric_scale if hasattr(env, "_fric0") else m.dof_frictionloss[env.dadr] * fric_scale
+    if force_scale != 1.0:   # 실물 Torque_Limit(몸체 600/1000)에 해당하는 모터 힘 상한 배율 (그리퍼 제외)
+        m.actuator_forcerange[env.act_ids[:5]] *= force_scale
+    if payload_kg > 0:   # 쥔 물체 질량을 그리퍼 바디의 파지점 위치에 더함 (질량 중심 이동 포함)
+        b = m.body("gripper").id
+        site_local = m.site_pos[m.site("grasp_point").id]
+        m0 = m.body_mass[b]
+        m.body_ipos[b] = (m.body_ipos[b] * m0 + site_local * payload_kg) / (m0 + payload_kg)
+        m.body_mass[b] = m0 + payload_kg
+        mujoco.mj_setConst(m, d)
     d.qpos[env.qadr] = cmds[0]
     d.qvel[:] = 0
     d.ctrl[env.act_ids] = cmds[0]

@@ -21,7 +21,7 @@ import numpy as np
 from envs.common import PROJECT_ROOT
 from replay_compare import delay_ms, run_sim
 
-FILES = sorted((PROJECT_ROOT / "results/replay").glob("*_real.npz"))
+FILES = sorted(f for f in (PROJECT_ROOT / "results/replay").glob("*_0.[25]*_real.npz") if "hold" not in f.name)   # 맞춤용 25%/50% 8개
 TRAJ = ["sine_seq", "sine_all", "sine_large", "pickplace"]
 
 
