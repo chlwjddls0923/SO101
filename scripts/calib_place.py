@@ -37,6 +37,7 @@ from envs.scripted import IKSolver
 from envs.so101_pick_place import SO101PickPlaceEnv
 
 HZ = 30.0
+FRAME_DIR = PROJECT_ROOT / "data/calib_place"   # 위치별 저장 화면 (방이 찍혀 커밋하지 않음)
 TARGETS = [(0.16, -0.08), (0.16, 0.0), (0.16, 0.08), (0.195, 0.08), (0.195, 0.0), (0.195, -0.08),
            (0.24, -0.08), (0.24, 0.0), (0.24, 0.08)]   # 평가 격자(x 0.15~0.24, y -0.08~0.08)를 덮는 3x3, 뱀 순서. 가까운 줄은 0.16 (0.15 가운데는 경유 4.5 cm까지만 닿음)
 HOVER = 0.06
@@ -227,31 +228,36 @@ def main():
                 q_aside[0] = np.deg2rad(-80.0) if y <= 0 else np.deg2rad(80.0)   # 팬 -80 -> 집게 y +22 cm (왼쪽), +80 -> y -22 cm
                 arm.move_to(np.clip(q_aside, arm.q_lo, arm.q_hi), hz=HZ, settle=1.0)   # 검출 전 정지
                 cs, inl = [], []
-                t_det = time.time()
-                for fk in range(args.frames):
-                    if real and (time.time() - t_det > 4.0 or (fk >= 4 and not cs)):
-                        break   # 검출 시간 상한 4초, 처음 4프레임 안에 못 찾으면 포기 (못 찾으면 프레임마다 전체 탐색이라 오래 걸림)
-                    if real:
-                        img = det.grab()
-                        r = det.tf.detect(img) if img is not None else None
-                        if r is not None and r.corners_px is not None:
-                            cs.append(r.corners_px); inl.append(r.n_inliers)
-                        time.sleep(1 / HZ)
-                    else:
+                row = {"i": i, "target": [x, y], "release_grasp_point_m": p_rel.round(5).tolist(), "q_release": q_rel.round(5).tolist()}
+                if real:
+                    # 화면 저장(꼭짓점 클릭 보정용, scripts/calib_place_click.py) + 검출 한 번 (참고용)
+                    t_fl = time.time()
+                    while time.time() - t_fl < 0.5:
+                        det.grab()
+                    frs = [f for f in (det.grab() for _ in range(15)) if f is not None]
+                    med = np.median(np.array(frs), 0).astype(np.uint8)
+                    FRAME_DIR.mkdir(parents=True, exist_ok=True)
+                    fpath = FRAME_DIR / f"frame_{i}.png"
+                    cv2.imwrite(str(fpath), med)
+                    row["frame"] = str(fpath.relative_to(PROJECT_ROOT))
+                    det.tf.last_corners = None
+                    r = det.tf.detect(med)
+                    if r.corners_px is not None:
+                        cs, inl = [r.corners_px], [r.n_inliers]
+                else:
+                    for _ in range(args.frames):
                         top = arm.env.obj_pos() + [0, 0, top_h - pl.rest_z]
                         pc = np.linalg.inv(T_rc_true) @ np.append(top, 1)
                         uv, _ = cv2.projectPoints(pc[None, :3], np.zeros(3), np.zeros(3), K, dist)
                         cs.append(np.repeat(uv.reshape(1, 2), 4, 0) + rng.normal(0, 0.3, (4, 2)))
                         inl.append(0)
+                    row["true_obj_m"] = arm.env.obj_pos().round(5).tolist()
                 if cs:
                     C = np.median(np.array(cs), 0)
                     ctr = det.quad_center(C) if real else C.mean(0)
-                    row = {"i": i, "target": [x, y], "release_grasp_point_m": p_rel.round(5).tolist(), "q_release": q_rel.round(5).tolist(),
-                           "uv_center": ctr.round(3).tolist(), "corners_px": C.round(2).tolist(), "detected": len(cs),
-                           "inliers_median": float(np.median(inl)), "center_std_px": np.std([np.mean(c, 0) for c in cs], 0).round(3).tolist()}
-                    if not real:
-                        row["true_obj_m"] = arm.env.obj_pos().round(5).tolist()
-                    rows.append(row)
+                    row.update({"uv_center": ctr.round(3).tolist(), "corners_px": C.round(2).tolist(), "detected": len(cs),
+                                "inliers_median": float(np.median(inl))})
+                rows.append(row)
                 print(f"[{i}] ({x * 100:.1f}, {y * 100:+.1f}) cm: 검출 {len(cs)}/{args.frames}, 놓은 파지점 {np.round(p_rel * 100, 2).tolist()} cm", flush=True)
                 if i == len(TARGETS) - 1:
                     break
@@ -291,6 +297,11 @@ def main():
         arm.shutdown()
         if det is not None:
             det.close()
+    rows_uv = [r for r in rows if "uv_center" in r]
+    if real:
+        print(f"화면 {sum('frame' in r for r in rows)}장 저장 ({FRAME_DIR}). 검출된 위치 {len(rows_uv)}개."
+              f" 꼭짓점 클릭 보정: .venv/bin/python scripts/calib_place_click.py")
+    rows = rows_uv
     if len(rows) < 6:
         print(f"사용 가능한 위치 {len(rows)}개 (6개 이상 필요). 보정하지 않았습니다.")
         return

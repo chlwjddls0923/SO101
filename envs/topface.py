@@ -34,6 +34,20 @@ def object_points(short_m: float, long_m: float, mirrored: bool) -> np.ndarray:
     return np.array([[-s * hx, -hy, 0], [-s * hx, hy, 0], [s * hx, hy, 0], [s * hx, -hy, 0]], np.float32)
 
 
+def order_corners(C: np.ndarray) -> np.ndarray:
+    """클릭한 4점: A, B(검정/로고 쪽 짧은 변)는 유지하고 나머지 둘을 볼록 사각형이 되게 정렬한 뒤,
+    화면에서 시계 방향(A->B->C->D, y 아래 방향 좌표에서 신발끈 넓이 > 0)이 되게 A, B를 맞바꿈. 모든 기준이 같은 규칙을 따르게."""
+    C = np.asarray(C, np.float32)
+    if not cv2.isContourConvex(C):
+        C = C[[0, 1, 3, 2]]
+    if not cv2.isContourConvex(C):
+        raise ValueError("꼭짓점 4개로 볼록 사각형을 만들 수 없습니다")
+    area = 0.5 * sum(C[i, 0] * C[(i + 1) % 4, 1] - C[(i + 1) % 4, 0] * C[i, 1] for i in range(4))
+    if area < 0:
+        C = C[[1, 0, 3, 2]]
+    return C
+
+
 class TopFaceDetector:
     """기준이 여러 장이면(ref.yaml + ref_*.yaml) 각 기준과 매칭해 인라이어가 가장 많은 것을 쓴다 (위치/조명에 따른 약화 보완)."""
 
@@ -60,6 +74,11 @@ class TopFaceDetector:
         self.patch_size = r0["size"]
         self.last_corners = None
         self.last_ref = 0
+        # 다시 찾기 범위: 기준들이 있는 영역(작업 공간) +- 상자 2.5개. 화면 전체를 뒤지면 프레임당 ~2 s
+        allc = np.vstack([r["corners"] for r in self.refs])
+        m = 2.5 * self.patch_size
+        self.search_roi = (int(max(allc[:, 0].min() - m, 0)), int(max(allc[:, 1].min() - m, 0)),
+                           int(allc[:, 0].max() + m), int(allc[:, 1].max() + m))
 
     def _load_ref(self, yml: Path, png: Path) -> dict:
         cfg = yaml.safe_load(yml.read_text())
@@ -101,8 +120,10 @@ class TopFaceDetector:
         t = int(3 * self.patch_size)          # 조각 한 변 (상자 윗면의 약 3배)
         step = t // 2
         found = None
-        for y0 in sorted(set(list(range(0, max(H_ - t, 0) + 1, step)) + [max(H_ - t, 0)])):
-            for x0 in sorted(set(list(range(0, max(W_ - t, 0) + 1, step)) + [max(W_ - t, 0)])):
+        sx0, sy0 = self.search_roi[0], self.search_roi[1]
+        sx1, sy1 = min(self.search_roi[2], W_), min(self.search_roi[3], H_)
+        for y0 in sorted(set(list(range(sy0, max(sy1 - t, sy0) + 1, step)) + [max(sy1 - t, sy0)])):
+            for x0 in sorted(set(list(range(sx0, max(sx1 - t, sx0) + 1, step)) + [max(sx1 - t, sx0)])):
                 res = self._detect_roi(gray, x0, y0, min(x0 + t, W_), min(y0 + t, H_))
                 if res.corners_px is not None and (found is None or res.n_inliers > found.n_inliers):
                     found = res

@@ -39,3 +39,6 @@ results/replay/*_dryrun.npz
 
 # 학습 로그
 logs/
+
+# 보정 화면 (방이 찍힘)
+data/calib_place/

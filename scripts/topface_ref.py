@@ -90,11 +90,12 @@ def main():
             break
     cv2.destroyAllWindows()
     C = np.array(pts, np.float32)
-    # A, B는 그대로 두고 나머지 둘의 순서를 꼬이지 않는(볼록) 사각형이 되게 정렬 (Z자로 찍어도 됨)
-    if not cv2.isContourConvex(C):
-        C = C[[0, 1, 3, 2]]
-    if not cv2.isContourConvex(C):
-        raise SystemExit("꼭짓점 4개로 볼록 사각형을 만들 수 없습니다. 다시 찍어 주세요.")
+    # A, B(검정 쪽 짧은 변)는 유지, 나머지는 볼록하게, 화면 시계 방향으로 (모든 기준 같은 규칙)
+    from envs.topface import order_corners
+    try:
+        C = order_corners(C)
+    except ValueError as e:
+        raise SystemExit(f"{e}. 다시 찍어 주세요.")
     e = np.linalg.norm(np.roll(C, -1, 0) - C, axis=1)
     if e[0] + e[2] > e[1] + e[3]:
         print(f"경고: A->B 변({e[0]:.0f}px)이 B->C 변({e[1]:.0f}px)보다 깁니다. 짧은 변(3.8 cm)부터 찍었는지 확인하세요.")
