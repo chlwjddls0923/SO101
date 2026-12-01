@@ -90,10 +90,14 @@ class Planner:
         return q
 
 
+TAG = "run2"
+
+
 def save_partial(rows, real):
     """중간에 멈춰도 측정을 남긴다."""
-    name = "place_calib_partial.json" if real else "place_calib_partial_dryrun.json"
-    (PROJECT_ROOT / "results" / name).write_text(json.dumps({"rows": rows, "date": time.strftime("%Y-%m-%d %H:%M")}, indent=2, ensure_ascii=False))
+    name = f"place_calib_partial_{TAG}.json" if real else "place_calib_partial_dryrun.json"
+    (PROJECT_ROOT / "results" / name).write_text(json.dumps({"rows": rows, "run": TAG, "date": time.strftime("%Y-%m-%d %H:%M")},
+                                                            indent=2, ensure_ascii=False))
 
 
 def solve_extrinsics(P_robot, uv, K, dist):
@@ -121,6 +125,7 @@ def main():
     ap.add_argument("--speed", type=float, default=0.5)
     ap.add_argument("--frames", type=int, default=30)
     ap.add_argument("--allow-load", action="store_true")
+    ap.add_argument("--tag", default="run2", help="저장 이름 (화면 data/calib_place/{tag}/, 결과 results/place_calib_partial_{tag}.json)")
     ap.add_argument("--regrasp", choices=["user", "robot"], default=None,
                     help="다음 위치로 갈 때 상자를 다시 쥐는 방법. user(실물 기본): 홈에서 사람이 집게에 다시 넣음, robot(시뮬 기본): 로봇이 바닥에서 집음 "
                          "(2026-12-02 실물에서 로봇 다시 집기 중 상자가 앞으로 넘어질 뻔함)")
@@ -128,6 +133,11 @@ def main():
     if args.real and not args.allow_load and busy_processes():
         raise SystemExit("학습/수집이 실행 중입니다. 끝난 뒤 실행하세요:\n  " + "\n  ".join(busy_processes()))
     real = args.real
+    global TAG, FRAME_DIR
+    TAG = args.tag
+    FRAME_DIR = PROJECT_ROOT / "data/calib_place" / TAG
+    if real and (PROJECT_ROOT / f"results/place_calib_partial_{TAG}.json").exists():
+        raise SystemExit(f"results/place_calib_partial_{TAG}.json이 이미 있습니다. 다른 --tag를 쓰세요 (덮어쓰지 않음)")
     regrasp = args.regrasp or ("user" if real else "robot")
     if not real and regrasp == "user":
         raise SystemExit("시뮬에서는 사람이 넣는 단계를 흉내 낼 수 없습니다. --regrasp robot으로 검증하세요")
@@ -175,8 +185,8 @@ def main():
             arm.move_to(q_open, hz=HZ)
 
             def user_insert(first: bool):
-                msg = ("상자를 세워서, 3.8센티 폭을 집게 사이에 넣고 무늬 면이 위로 오게 한 뒤 손을 떼세요. 10초 뒤 집게가 닫힙니다" if first
-                       else "테이블의 상자를 집어서 다시 집게에 넣고 손을 떼세요. 10초 뒤 집게가 닫힙니다")
+                msg = ("무늬 면을 위로, 집게 안쪽 끝까지 밀어 넣고, 날의 가운데에 맞춘 뒤 손을 떼세요. 10초 뒤 집게가 닫힙니다" if first
+                       else "상자를 다시, 무늬 면을 위로, 안쪽 끝까지, 가운데에 넣으세요. 10초 뒤 닫힙니다")
                 say(msg, real)
                 t_end = time.time() + 10
                 while time.time() < t_end:
@@ -300,7 +310,7 @@ def main():
     rows_uv = [r for r in rows if "uv_center" in r]
     if real:
         print(f"화면 {sum('frame' in r for r in rows)}장 저장 ({FRAME_DIR}). 검출된 위치 {len(rows_uv)}개."
-              f" 꼭짓점 클릭 보정: .venv/bin/python scripts/calib_place_click.py")
+              f" 꼭짓점 클릭 보정(모든 run 합쳐서): .venv/bin/python scripts/calib_place_click.py")
     rows = rows_uv
     if len(rows) < 6:
         print(f"사용 가능한 위치 {len(rows)}개 (6개 이상 필요). 보정하지 않았습니다.")

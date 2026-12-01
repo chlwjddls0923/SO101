@@ -66,15 +66,24 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-refs", action="store_true", help="검출 기준(ref_ws*)은 저장하지 않음")
     args = ap.parse_args()
-    data = json.loads((PROJECT_ROOT / "results/place_calib_partial.json").read_text())
-    rows = [r for r in data["rows"] if "frame" in r]
+    files = sorted((PROJECT_ROOT / "results").glob("place_calib_partial_run*.json"))
+    parts = {f: json.loads(f.read_text()) for f in files}
+    rows = []
+    for f, data in parts.items():
+        for r in data["rows"]:
+            if "frame" in r:
+                r["_file"], r["_run"] = f, data.get("run", f.stem.replace("place_calib_partial_", ""))
+                rows.append(r)
+    print(f"run {len(files)}개, 화면 {len(rows)}장, 이미 클릭한 화면 {sum('uv_clicked' in r for r in rows)}장 (건너뜀)")
     det = CubeDetector(open_camera=False)
     top_h = load_yaml("configs/aruco.yaml")["topface"]["top_height_m"]
     a = load_yaml("configs/aruco.yaml")
     ic = yaml.safe_load((PROJECT_ROOT / a["camera"]["intrinsics_file"]).read_text())
     K, dist = np.array(ic["K"]), np.array(ic["dist"])
-    used = []
+    used = [r for r in rows if "uv_clicked" in r]
     for r in rows:
+        if "uv_clicked" in r:
+            continue
         img = cv2.imread(str(PROJECT_ROOT / r["frame"]))
         small = cv2.resize(img, None, fx=SHOW, fy=SHOW)
         res = click_points("1) click box", small, 1, SHOW, hint=f"[{r['i']}] click the box, Enter (s: skip, q: finish)")
@@ -105,11 +114,14 @@ def main():
             msg += f", 자동 검출과 차이 {np.linalg.norm(np.array(r['uv_center']) - r['uv_clicked']):.1f} px"
         print(msg, flush=True)
         used.append(r)
+        d = parts[r["_file"]]   # 클릭을 원래 run 파일에 바로 저장 (중간에 멈춰도 남게)
+        r["_file"].write_text(json.dumps({**d, "rows": [{k: v for k, v in x.items() if not k.startswith("_")} for x in d["rows"]]},
+                                         indent=2, ensure_ascii=False))
         if not args.no_refs:
             out = PROJECT_ROOT / "configs/topface"
             bx0, by0 = (C.min(0) - 40).astype(int).clip(0)
             bx1, by1 = (C.max(0) + 40).astype(int)
-            name = f"ref_ws{r['i']}"
+            name = f"ref_ws_{r['_run']}_{r['i']}"
             cv2.imwrite(str(out / f"{name}.png"), img[by0:by1, bx0:bx1])
             base = yaml.safe_load((out / "ref.yaml").read_text())
             cfg = {"corners_px": C.round(2).tolist(), "patch_origin_px": [int(bx0), int(by0)],
@@ -138,10 +150,16 @@ def main():
     (PROJECT_ROOT / "configs/camera/extrinsics.yaml").write_text(yaml.safe_dump(
         {k: out[k] for k in ["T_robot_cam", "camera_position_robot_m", "residual_rms_mm", "loo_rms_mm", "points_used", "method", "date"]},
         sort_keys=False, allow_unicode=True))
-    (PROJECT_ROOT / "results/place_calib.json").write_text(json.dumps({**out, "rows": used}, indent=2, ensure_ascii=False))
+    out["runs"] = sorted({r["_run"] for r in used})
+    (PROJECT_ROOT / "results/place_calib.json").write_text(json.dumps(
+        {**out, "rows": [{k: v for k, v in r.items() if not k.startswith("_")} | {"run": r["_run"]} for r in used]}, indent=2, ensure_ascii=False))
     print(f"잔차 RMS {out['residual_rms_mm']:.2f} mm (최대 {out['residual_max_mm']:.2f}), "
           f"한 점 빼고 예측 RMS {out['loo_rms_mm']:.2f} mm (최대 {out['loo_max_mm']:.2f}), 점 {len(used)}개")
     print(f"카메라 위치(로봇 좌표) {out['camera_position_robot_m']} m")
+    rn = np.linalg.norm(res, axis=1)
+    for run in out["runs"]:
+        m = np.array([r["_run"] == run for r in used])
+        print(f"  {run}: 점 {m.sum()}개, 잔차 RMS {np.sqrt((rn[m] ** 2).mean()):.2f} mm")
 
 
 if __name__ == "__main__":
