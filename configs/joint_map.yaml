@@ -1,0 +1,16 @@
+# 실물(LeRobot so101_follower, use_degrees=True) <-> 시뮬(MJCF, rad) 관절 변환.
+# 몸체 관절: sim_rad = sign * deg2rad(real_deg) + deg2rad(offset_deg)
+# 그리퍼:   real 0~100 (RANGE_0_100) <-> sim [closed_rad, open_rad] 선형
+# 기본값은 Menagerie 모델이 LeRobot "new calib"(범위 중앙 = 0) 기준이라는 가정이다.
+# 실물 확인 전(TBD): 토크를 끈 상태에서 손으로 자세를 잡고 읽은 값으로 sign/offset을 확정한다.
+joints:
+  shoulder_pan:  {sign: 1, offset_deg: 0.0}
+  shoulder_lift: {sign: 1, offset_deg: 0.0}
+  elbow_flex:    {sign: 1, offset_deg: 0.0}
+  wrist_flex:    {sign: 1, offset_deg: 0.0}
+  wrist_roll:    {sign: 1, offset_deg: 0.0}
+gripper:
+  real_closed: 0.0
+  real_open: 100.0
+  sim_closed_rad: -0.17453
+  sim_open_rad: 1.74533

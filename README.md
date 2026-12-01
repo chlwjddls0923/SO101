@@ -25,3 +25,11 @@ python3.11 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest -q
 ```
+
+### 1. 모델과 관절 기준 확인 (B-1)
+
+```bash
+.venv/bin/python -m pytest -q tests/test_joint_map.py              # 실물(deg, 0~100) <-> 시뮬(rad) 변환 테스트
+.venv/bin/python -m mujoco.viewer --mjcf=third_party/robotstudio_so101/scene.xml   # 모델 보기 (선택)
+```
+저장소 파악 결과: [docs/B1_repo_survey.md](docs/B1_repo_survey.md)
