@@ -146,6 +146,11 @@ class CubeDetector:
             res = self.tf.detect(img) if img is not None else None
             if res is not None and res.corners_px is not None:
                 xyz, yaw = self.topface_on_table(res.corners_px)
+                # 최근 검출(0.5 s 안, 1 cm 안) 중앙값: 가끔 튀는 프레임 제거 (정지 90프레임 중 최대 6 mm)
+                self.hist = [h for h in getattr(self, "hist", []) if t - h[0] < 0.5 and np.linalg.norm(h[1] - xyz) < 0.01]
+                self.hist = (self.hist + [(t, xyz, yaw)])[-self.cfg["topface"].get("median_frames", 5):]
+                xyz = np.median([h[1] for h in self.hist], 0)
+                yaw = float(np.angle(np.median([np.cos(h[2]) for h in self.hist]) + 1j * np.median([np.sin(h[2]) for h in self.hist])))
                 self.last = Detection(xyz, yaw, "camera", t)
                 return self.last
         else:

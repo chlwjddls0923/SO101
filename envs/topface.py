@@ -71,53 +71,80 @@ class TopFaceDetector:
         return cv2.SIFT_create(contrastThreshold=0.01)
 
     def detect(self, img: np.ndarray) -> TopFaceResult:
+        """직전 검출 주변(추적)을 먼저 보고, 없거나 실패하면 화면을 겹치는 조각으로 나눠 다시 찾는다.
+        (화면 전체를 한 번에 보면 바닥/옷 특징점이 개수 한도를 차지해 상자 특징점이 밀려남: 정지 상태 19/40)"""
         gray = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         H_, W_ = gray.shape
-        # 직전 검출 주변만 탐색 (없으면 전체)
+        best = TopFaceResult(None, None, 0, 0)
         if self.last_corners is not None:
             c = self.last_corners.mean(0)
             r = 2.5 * self.patch_size
-            x0, y0 = int(max(c[0] - r, 0)), int(max(c[1] - r, 0))
-            x1, y1 = int(min(c[0] + r, W_)), int(min(c[1] + r, H_))
-        else:
-            x0, y0, x1, y1 = 0, 0, W_, H_
+            res = self._detect_roi(gray, int(max(c[0] - r, 0)), int(max(c[1] - r, 0)), int(min(c[0] + r, W_)), int(min(c[1] + r, H_)))
+            if res.corners_px is not None:
+                return self._accept(res)
+            best = res
+        t = int(3 * self.patch_size)          # 조각 한 변 (상자 윗면의 약 3배)
+        step = t // 2
+        found = None
+        for y0 in sorted(set(list(range(0, max(H_ - t, 0) + 1, step)) + [max(H_ - t, 0)])):
+            for x0 in sorted(set(list(range(0, max(W_ - t, 0) + 1, step)) + [max(W_ - t, 0)])):
+                res = self._detect_roi(gray, x0, y0, min(x0 + t, W_), min(y0 + t, H_))
+                if res.corners_px is not None and (found is None or res.n_inliers > found.n_inliers):
+                    found = res
+                    if res.n_inliers >= 2 * self.min_inliers:
+                        break
+            if found is not None and found.n_inliers >= 2 * self.min_inliers:
+                break
+        if found is None:
+            return self._accept(best)
+        # 찾은 위치 주변(추적과 같은 창)에서 다시 검출해 정확도를 추적과 같게
+        c = found.corners_px.mean(0)
+        r = 2.5 * self.patch_size
+        res = self._detect_roi(gray, int(max(c[0] - r, 0)), int(max(c[1] - r, 0)), int(min(c[0] + r, W_)), int(min(c[1] + r, H_)))
+        return self._accept(res if res.corners_px is not None else found)
+
+    def _accept(self, res: TopFaceResult) -> TopFaceResult:
+        self.last_corners = res.corners_px if res.T_cam_top is not None else None
+        return res
+
+    def _detect_roi(self, gray, x0, y0, x1, y1) -> TopFaceResult:
+        # 창 위치를 64 px 격자에 맞춤: 같은 상자 위치면 같은 창 -> 특징점 위치가 프레임마다 같게 (창이 움직이면 흔들림이 커짐)
+        G = 64
+        x0, y0 = (x0 // G) * G, (y0 // G) * G
+        x1, y1 = min(-(-x1 // G) * G, gray.shape[1]), min(-(-y1 // G) * G, gray.shape[0])
         roi = gray[y0:y1, x0:x1]
         R = cv2.resize(roi, None, fx=self.up, fy=self.up, interpolation=cv2.INTER_CUBIC)
         kp, des = self.feat.detectAndCompute(R, None)
-        fail = TopFaceResult(None, None, 0, 0)
         if des is None or len(kp) < 4:
-            self.last_corners = None
-            return fail
+            return TopFaceResult(None, None, 0, 0)
         knn = self.matcher.knnMatch(self.des_ref, des, k=2)
         good = [m[0] for m in knn if len(m) == 2 and m[0].distance < 0.8 * m[1].distance]
         if len(good) < self.min_inliers:
-            self.last_corners = None
             return TopFaceResult(None, None, len(good), 0)
         src = self.pts_ref[[m.queryIdx for m in good]]
         dst = np.array([kp[m.trainIdx].pt for m in good], np.float32) / self.up + [x0, y0]
         H, inl = cv2.findHomography(src, dst, cv2.RANSAC, 2.0, maxIters=3000, confidence=0.999)
         n_in = int(inl.sum()) if inl is not None else 0
         if H is None or n_in < self.min_inliers:
-            self.last_corners = None
             return TopFaceResult(None, None, len(good), n_in)
-        # 인라이어만으로 다시 맞춤 (최소제곱)
         m = inl.ravel().astype(bool)
         H2, _ = cv2.findHomography(src[m], dst[m], 0)
         H = H2 if H2 is not None else H
         corners = cv2.perspectiveTransform(self.ref_corners[None], H)[0]
-        # 모양 검사: 볼록 사각형이고 넓이가 기준의 0.3~3배
-        area0 = cv2.contourArea(self.ref_corners)
-        area = cv2.contourArea(corners)
-        if not cv2.isContourConvex(corners.astype(np.float32)) or not (0.3 * area0 < area < 3 * area0):
-            self.last_corners = None
+        # 모양 검사: 볼록 사각형, 넓이가 기준의 0.5~2배, 변 길이 비가 기준과 30% 이내
+        area0, area = cv2.contourArea(self.ref_corners), cv2.contourArea(corners)
+        e0 = np.linalg.norm(np.roll(self.ref_corners, -1, 0) - self.ref_corners, axis=1)
+        e = np.linalg.norm(np.roll(corners, -1, 0) - corners, axis=1)
+        ratio = (e / max(e.mean(), 1e-6)) / (e0 / e0.mean())
+        if (not cv2.isContourConvex(corners.astype(np.float32)) or not (0.5 * area0 < area < 2 * area0)
+                or np.any(np.abs(ratio - 1) > 0.3)):
             return TopFaceResult(None, None, len(good), n_in)
         ok, rv, tv = cv2.solvePnP(self.obj, corners, self.K, self.dist, flags=cv2.SOLVEPNP_IPPE)
         if not ok:
-            return TopFaceResult(None, corners, len(good), n_in)
+            return TopFaceResult(None, None, len(good), n_in)
         T = np.eye(4)
         T[:3, :3] = cv2.Rodrigues(rv)[0]
         T[:3, 3] = tv.ravel()
-        self.last_corners = corners
         return TopFaceResult(T, corners, len(good), n_in)
 
     @staticmethod

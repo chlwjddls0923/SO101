@@ -4,6 +4,7 @@
 detector: topface                            # topface | aruco
 topface:
   ref_dir: configs/topface                   # ref.png, ref.yaml (scripts/topface_ref.py로 생성)
+  median_frames: 5                           # 최근 프레임 중앙값 (튀는 프레임 제거, 지연 약 70 ms)
   top_height_m: 0.057                        # 테이블 위 상자 윗면 높이 (세워 놓음: 3.8x5.7 면이 위). 위치 = 이미지 광선과 이 평면의 교점
 dictionary: DICT_4X4_50
 cube_marker:   {id: 1, size_m: 0.035,        # 상자(5.7x3.8x5.7 cm) 윗면 가운데에 손으로 그림 (칸 5.83 mm x 6). 마커 중심 = 윗면 중심

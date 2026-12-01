@@ -45,6 +45,11 @@ def measure_one(det: CubeDetector, img):
     return r, (c[0] * z / det.K[0, 0] * 1000, c[1] * z / det.K[1, 1] * 1000, np.degrees(np.arctan2(d[1], d[0])))
 
 
+def filtered(vals, k=5):
+    V = np.array(vals)
+    return [np.median(V[max(0, i - k + 1):i + 1], 0) for i in range(len(V))]
+
+
 def stats(vals):
     V = np.array(vals)
     yaw = np.degrees(np.unwrap(np.radians(V[:, 2])))
@@ -62,7 +67,10 @@ def run_measure(det, frames, label):
         vals.append(v); inl.append(r.n_inliers)
     out = {"label": label, "frames": frames, "detected": frames - miss, "inliers_median": float(np.median(inl)) if inl else 0,
            "frame": "robot (plane)" if det.T_robot_cam is not None else "camera (px -> mm at depth)",
-           **(stats(vals) if len(vals) > 1 else {}), "date": time.strftime("%Y-%m-%d %H:%M")}
+           **(stats(vals) if len(vals) > 1 else {}),
+           "median5": stats(filtered(vals)) if len(vals) > 5 else None,
+           "max_dev_mm": float(np.max(np.linalg.norm(np.array(vals)[:, :2] - np.median(np.array(vals)[:, :2], 0), axis=1))) if vals else None,
+           "date": time.strftime("%Y-%m-%d %H:%M")}
     p = PROJECT_ROOT / "results/topface_jitter.json"
     allr = json.loads(p.read_text()) if p.exists() else []
     allr.append(out)
@@ -107,7 +115,9 @@ def main():
         if k == ord("q"):
             break
         if k == ord("m"):
+            print("측정 중 (90프레임, 약 3초)...", flush=True)
             run_measure(det, args.frames, args.label)
+            print("저장: results/topface_jitter.json", flush=True)
     det.close()
     cv2.destroyAllWindows()
 
