@@ -33,3 +33,6 @@ third_party/mujoco_menagerie/
 
 # IK 시연 데이터 (scripts/collect_demos.py로 재생성 가능)
 data/demos/
+
+# 정합 재생 원자료 중 dry-run 결과는 커밋하지 않음
+results/replay/*_dryrun.npz
