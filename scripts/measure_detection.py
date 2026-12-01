@@ -32,7 +32,7 @@ POS_IDX = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18]
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--frames", type=int, default=90)
-    ap.add_argument("--note", default="손으로 그린 3.5 cm 마커")
+    ap.add_argument("--note", default="윗면 인쇄 무늬 (topface ORB)")
     args = ap.parse_args()
     det = CubeDetector()
     ov = Overlay(det.K, det.dist, det.T_robot_cam)
@@ -59,7 +59,7 @@ def main():
         for _ in range(args.frames):
             img = det.grab()
             dd = det.detect(img); det.last = None
-            if dd.source == "aruco":
+            if dd.source == "camera":
                 pts.append(dd.xyz); yaws.append(dd.yaw)
             else:
                 miss += 1

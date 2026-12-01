@@ -1,4 +1,9 @@
-"""실물 큐브 검출 (ArUco, 상단 고정 카메라). 로봇 좌표(m)로 큐브 중심을 돌려준다.
+"""실물 상자 검출 (상단 고정 카메라). 로봇 좌표(m)로 상자 중심을 돌려준다.
+
+- detector: topface (기본) = 윗면 인쇄 무늬 특징점 매칭(envs/topface.py). 윗면 중심 픽셀(사각형 대각선 교점)의 광선과
+  테이블 위 윗면 높이 평면(top_height_m)의 교점 = 윗면 중심. yaw = 꼭짓점 A->B 광선 교점의 방향 (짧은 변 = 반지름 방향)
+  PnP 깊이는 작은 윗면에서 흔들림이 커서(정지 7 mm) 위치에는 쓰지 않는다. 테이블 위에 놓인 상자에만 정확하다.
+- detector: aruco = 윗면 마커 (대체 경로)
 
 - 외부 보정 T_robot_cam: configs/camera/extrinsics.yaml (scripts/calib_handeye.py로 생성: 로봇이 상자를 쥐고 여러 자세)
   한계: 외부 보정이 순기구학 기준이라 관절 오프셋 오차가 카메라 편향에 섞인다 (docs/workspace_layout.md)
@@ -43,7 +48,7 @@ def pose_to_T(rvec, tvec) -> np.ndarray:
 class Detection:
     xyz: np.ndarray | None      # 큐브 중심, 로봇 좌표 (m)
     yaw: float | None
-    source: str                 # "aruco" | "fk_hold" | "last" | "none"
+    source: str                 # "camera" | "fk_hold" | "last" | "none"
     t: float
 
 
@@ -58,6 +63,13 @@ class CubeDetector:
         params = cv2.aruco.DetectorParameters()
         params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
         self.det = cv2.aruco.ArucoDetector(d, params)
+        self.kind = self.cfg.get("detector", "aruco")
+        self.tf = None
+        if self.kind == "topface":
+            from envs.topface import TopFaceDetector
+            tcfg = self.cfg["topface"]
+            self.tf = TopFaceDetector(self.K, self.dist, ref_dir=PROJECT_ROOT / tcfg["ref_dir"])
+            self.top_h = float(tcfg["top_height_m"])
         self.cap = None
         if open_camera:
             idx = self.cfg["camera"]["index"] if camera_index is None else camera_index
@@ -97,18 +109,52 @@ class CubeDetector:
         up = T[:3, 1]   # 마커 +y(1줄 방향) = 로봇에서 먼 쪽 = 상자 yaw (configs/aruco.yaml up_along)
         return center, float(np.arctan2(up[1], up[0]))
 
+    def pixel_to_plane(self, uv: np.ndarray, z: float) -> np.ndarray:
+        """픽셀(Nx2) -> 로봇 좌표 높이 z 평면 위 점(Nx3)."""
+        n = cv2.undistortPoints(np.asarray(uv, np.float64).reshape(-1, 1, 2), self.K, self.dist).reshape(-1, 2)
+        d = self.T_robot_cam[:3, :3] @ np.c_[n, np.ones(len(n))].T
+        o = self.T_robot_cam[:3, 3]
+        s = (z - o[2]) / d[2]
+        return (o[:, None] + d * s).T
+
+    @staticmethod
+    def quad_center(c: np.ndarray) -> np.ndarray:
+        """사각형 대각선 교점 = 평면 윗면 중심의 투영 (원근에서도 정확)."""
+        p1, p2, p3, p4 = [np.append(x, 1.0) for x in c]
+        x = np.cross(np.cross(p1, p3), np.cross(p2, p4))
+        return x[:2] / x[2]
+
+    def topface_on_table(self, corners: np.ndarray) -> tuple[np.ndarray, float]:
+        ctr = self.pixel_to_plane(self.quad_center(corners)[None], self.top_h)[0]
+        a, b = self.pixel_to_plane(corners[:2], self.top_h)
+        d = b - a
+        return ctr - np.array([0, 0, self.cfg["cube_center_below_top_m"]]), float(np.arctan2(d[1], d[0]))
+
     def detect(self, img: np.ndarray | None = None, grasp_point: np.ndarray | None = None,
                gripper_closed: bool = False, fk_radius: float = 0.03) -> Detection:
         if self.T_robot_cam is None:
-            raise RuntimeError("외부 보정(configs/camera/extrinsics.yaml)이 없습니다. scripts/calib_extrinsics.py 먼저")
+            raise RuntimeError("외부 보정(configs/camera/extrinsics.yaml)이 없습니다. scripts/calib_handeye.py 먼저")
         img = self.grab() if img is None else img
         t = time.time()
-        poses = self.marker_poses(img) if img is not None else {}
-        cid = self.cfg["cube_marker"]["id"]
-        if cid in poses:
-            xyz, yaw = self.cube_from_pose(poses[cid])
-            self.last = Detection(xyz, yaw, "aruco", t)
-            return self.last
+        held = (gripper_closed and grasp_point is not None and self.last is not None and self.last.xyz is not None
+                and np.linalg.norm(self.last.xyz - grasp_point) < fk_radius)
+        if self.kind == "topface":
+            # 쥐고 들어 올린 상자는 평면 가정이 깨지므로 파지점(순기구학)을 우선
+            if held:
+                self.last = Detection(np.asarray(grasp_point, float).copy(), self.last.yaw, "fk_hold", t)
+                return self.last
+            res = self.tf.detect(img) if img is not None else None
+            if res is not None and res.corners_px is not None:
+                xyz, yaw = self.topface_on_table(res.corners_px)
+                self.last = Detection(xyz, yaw, "camera", t)
+                return self.last
+        else:
+            poses = self.marker_poses(img) if img is not None else {}
+            cid = self.cfg["cube_marker"]["id"]
+            if cid in poses:
+                xyz, yaw = self.cube_from_pose(poses[cid])
+                self.last = Detection(xyz, yaw, "camera", t)
+                return self.last
         if (gripper_closed and grasp_point is not None and self.last is not None and self.last.xyz is not None
                 and np.linalg.norm(self.last.xyz - grasp_point) < fk_radius):
             self.last = Detection(np.asarray(grasp_point, float).copy(), self.last.yaw, "fk_hold", t)

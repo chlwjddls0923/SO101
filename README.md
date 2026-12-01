@@ -157,6 +157,14 @@ bash scripts/train_all.sh "C0sysid C1 C0raw" "0 1 2 3 4"
 .venv/bin/python scripts/aruco_check.py --camera 0 --frames 300 --save results/aruco_check_cam0.json   # 검출률, 흔들림(mm)
 ```
 
+#### 상자 윗면 무늬 검출 (B-6, 2026-12-01: 마커 대신)
+
+```bash
+.venv/bin/python scripts/topface_ref.py        # 기준 이미지: 상자를 세워 두고 윗면 꼭짓점 4개 클릭(A->B = 짧은 변) -> configs/topface/
+.venv/bin/python scripts/topface_check.py      # 실시간 검출 화면, m: 90프레임 흔들림 측정 -> results/topface_jitter.json
+```
+결과: [results/topface_detector.md](results/topface_detector.md). `configs/aruco.yaml`의 `detector: aruco`로 마커 방식으로 되돌릴 수 있다.
+
 #### 외부 보정, 배치, C2 실측 (B-6)
 
 ```bash

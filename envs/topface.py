@@ -1,0 +1,135 @@
+"""상자 윗면 무늬(인쇄된 대각선, 글자, 로고) 검출: 기준 이미지와 특징점(ORB/SIFT) 매칭 + 호모그래피 -> 윗면 4꼭짓점 -> solvePnP(IPPE).
+
+마커 검출(envs/perception.py)과 같은 형식의 카메라 좌표 자세 T_cam_top(4x4)을 돌려준다.
+  +y = 짧은 변(3.8 cm) 방향 = 상자 yaw 방향(기준 이미지에서 첫 클릭 A -> 둘째 클릭 B), +z = 윗면 법선(카메라 쪽)
+기준: configs/topface/ref.png (기준 프레임), configs/topface/ref.yaml (윗면 꼭짓점 픽셀, 물체 좌표)
+만들기: scripts/topface_ref.py
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+import yaml
+
+from envs.common import PROJECT_ROOT
+
+REF_DIR = PROJECT_ROOT / "configs/topface"
+
+
+@dataclass
+class TopFaceResult:
+    T_cam_top: np.ndarray | None
+    corners_px: np.ndarray | None   # 4x2 (A, B, C, D)
+    n_matches: int
+    n_inliers: int
+
+
+def object_points(short_m: float, long_m: float, mirrored: bool) -> np.ndarray:
+    """A -> B = 짧은 변(+y), B -> C = 긴 변. mirrored면 x 부호 반대 (클릭 방향에 따라 법선이 카메라를 향하도록)."""
+    hy, hx = short_m / 2, long_m / 2
+    s = -1.0 if mirrored else 1.0
+    return np.array([[-s * hx, -hy, 0], [-s * hx, hy, 0], [s * hx, hy, 0], [s * hx, -hy, 0]], np.float32)
+
+
+class TopFaceDetector:
+    def __init__(self, K, dist, method: str | None = None, upscale: float | None = None, ref_dir=REF_DIR):
+        cfg = yaml.safe_load((ref_dir / "ref.yaml").read_text())
+        self.cfg = cfg
+        self.K, self.dist = K, dist
+        self.method = method or cfg.get("method", "orb")
+        self.up = float(upscale or cfg.get("upscale", 2.0))
+        self.min_inliers = int(cfg.get("min_inliers", 12))
+        ref = cv2.imread(str(ref_dir / "ref.png"), cv2.IMREAD_GRAYSCALE)   # 상자 주변만 자른 기준 (patch_origin_px = 원본 프레임에서의 왼쪽 위)
+        org = np.array(cfg.get("patch_origin_px", [0, 0]), np.float32)
+        self.ref_corners = np.array(cfg["corners_px"], np.float32)        # 원본 프레임 좌표
+        self.obj = object_points(cfg["short_m"], cfg["long_m"], cfg["mirrored"])
+        x0, y0, w, h = cv2.boundingRect(self.ref_corners.astype(np.int32))
+        pad = 4
+        self.roi0 = np.array([x0 - pad, y0 - pad], np.float32)
+        px0, py0 = int(x0 - pad - org[0]), int(y0 - pad - org[1])
+        patch = ref[py0:py0 + h + 2 * pad, px0:px0 + w + 2 * pad]
+        mask = np.zeros_like(patch)
+        cv2.fillConvexPoly(mask, (self.ref_corners - self.roi0).astype(np.int32), 255)
+        mask = cv2.dilate(mask, np.ones((3, 3), np.uint8))
+        self.feat = self._make()
+        P = cv2.resize(patch, None, fx=self.up, fy=self.up, interpolation=cv2.INTER_CUBIC)
+        M = cv2.resize(mask, None, fx=self.up, fy=self.up, interpolation=cv2.INTER_NEAREST)
+        self.kp_ref, self.des_ref = self.feat.detectAndCompute(P, M)
+        self.n_ref = len(self.kp_ref)
+        # 기준 키포인트를 원본 프레임 좌표로
+        self.pts_ref = np.array([k.pt for k in self.kp_ref], np.float32) / self.up + self.roi0
+        norm = cv2.NORM_HAMMING if self.method == "orb" else cv2.NORM_L2
+        self.matcher = cv2.BFMatcher(norm)
+        self.last_corners = None
+        self.patch_size = max(w, h)
+
+    def _make(self):
+        if self.method == "orb":
+            return cv2.ORB_create(4000, scaleFactor=1.2, nlevels=8, edgeThreshold=15, patchSize=15, fastThreshold=5)
+        return cv2.SIFT_create(contrastThreshold=0.01)
+
+    def detect(self, img: np.ndarray) -> TopFaceResult:
+        gray = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        H_, W_ = gray.shape
+        # 직전 검출 주변만 탐색 (없으면 전체)
+        if self.last_corners is not None:
+            c = self.last_corners.mean(0)
+            r = 2.5 * self.patch_size
+            x0, y0 = int(max(c[0] - r, 0)), int(max(c[1] - r, 0))
+            x1, y1 = int(min(c[0] + r, W_)), int(min(c[1] + r, H_))
+        else:
+            x0, y0, x1, y1 = 0, 0, W_, H_
+        roi = gray[y0:y1, x0:x1]
+        R = cv2.resize(roi, None, fx=self.up, fy=self.up, interpolation=cv2.INTER_CUBIC)
+        kp, des = self.feat.detectAndCompute(R, None)
+        fail = TopFaceResult(None, None, 0, 0)
+        if des is None or len(kp) < 4:
+            self.last_corners = None
+            return fail
+        knn = self.matcher.knnMatch(self.des_ref, des, k=2)
+        good = [m[0] for m in knn if len(m) == 2 and m[0].distance < 0.8 * m[1].distance]
+        if len(good) < self.min_inliers:
+            self.last_corners = None
+            return TopFaceResult(None, None, len(good), 0)
+        src = self.pts_ref[[m.queryIdx for m in good]]
+        dst = np.array([kp[m.trainIdx].pt for m in good], np.float32) / self.up + [x0, y0]
+        H, inl = cv2.findHomography(src, dst, cv2.RANSAC, 2.0, maxIters=3000, confidence=0.999)
+        n_in = int(inl.sum()) if inl is not None else 0
+        if H is None or n_in < self.min_inliers:
+            self.last_corners = None
+            return TopFaceResult(None, None, len(good), n_in)
+        # 인라이어만으로 다시 맞춤 (최소제곱)
+        m = inl.ravel().astype(bool)
+        H2, _ = cv2.findHomography(src[m], dst[m], 0)
+        H = H2 if H2 is not None else H
+        corners = cv2.perspectiveTransform(self.ref_corners[None], H)[0]
+        # 모양 검사: 볼록 사각형이고 넓이가 기준의 0.3~3배
+        area0 = cv2.contourArea(self.ref_corners)
+        area = cv2.contourArea(corners)
+        if not cv2.isContourConvex(corners.astype(np.float32)) or not (0.3 * area0 < area < 3 * area0):
+            self.last_corners = None
+            return TopFaceResult(None, None, len(good), n_in)
+        ok, rv, tv = cv2.solvePnP(self.obj, corners, self.K, self.dist, flags=cv2.SOLVEPNP_IPPE)
+        if not ok:
+            return TopFaceResult(None, corners, len(good), n_in)
+        T = np.eye(4)
+        T[:3, :3] = cv2.Rodrigues(rv)[0]
+        T[:3, 3] = tv.ravel()
+        self.last_corners = corners
+        return TopFaceResult(T, corners, len(good), n_in)
+
+    @staticmethod
+    def draw(img, res: TopFaceResult, color=(0, 255, 0)):
+        if res.corners_px is None:
+            return img
+        c = res.corners_px.astype(np.int32)
+        cv2.polylines(img, [c], True, color, 2)
+        ctr = res.corners_px.mean(0)
+        # yaw 방향(A->B, 짧은 변 방향) 화살표
+        d = res.corners_px[1] - res.corners_px[0]
+        cv2.arrowedLine(img, tuple(ctr.astype(int)), tuple((ctr + d * 0.6).astype(int)), (0, 0, 255), 2, tipLength=0.3)
+        cv2.circle(img, tuple(c[0]), 4, (255, 0, 0), -1)
+        cv2.putText(img, "A", tuple(c[0] + [-14, 0]), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 0, 0), 1)
+        return img
