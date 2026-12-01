@@ -6,13 +6,13 @@ model:
   actuator_kp_scale: 0.03          # Menagerie kp 998.22 x 0.03 = 29.9
   joint_frictionloss_scale: 5.0    # Menagerie 0.052 x 5 = 0.26 Nm
 joints: [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper]
-grasp_point_local: [0.005, 0.0, -0.093]   # gripper 바디 좌표계의 파지점 (두 집게 끝 사이, 끝에서 8 mm 위)
+grasp_point_local: [0.014, 0.0, -0.093]   # gripper 바디 좌표계의 파지점. 상자(반지름 방향 3.8 cm) 중심: 고정 날(x -0.008)에서 1.9 cm + 여유 3 mm, 끝에서 8 mm 위
 
 control:
   hz: 30                      # TBD [30] Hz
   # 행동 1.0당 관절 변화량 (rad/step). 실물 평가 속도 제한 30 deg/s (= robot.yaml 60 deg/s x speed 0.5)에 맞춤: 30/30 Hz = 1 deg/step
   max_delta_rad: [0.017453, 0.017453, 0.017453, 0.017453, 0.017453, 0.017453]
-  home_qpos: [0.0, -1.0, 1.0, 1.2, 0.0, 1.0]            # 에피소드 시작 자세 (rad). 임시 기본값
+  home_qpos: [0.0, -0.8, 0.6, 0.9, 0.0, 1.0]            # 시작 자세 (rad): 정합 시작 자세 Q0 (파지점 높이 15 cm). 키 큰 상자를 출발 때 치지 않게 (2026-12-01)
 
 episode:
   time_limit_s: 20            # TBD [20] s
@@ -20,10 +20,12 @@ episode:
 table:
   height: 0.0                 # 로봇 베이스 바닥 = 테이블 면 (z=0)
 
-cube:                         # 임시 기본값 (작업 정의서 값으로 교체 필요)
-  half_size: 0.0125           # 한 변 2.5 cm
-  yaw_range_deg: [-45, 45]    # 학습 시 초기 yaw. 평가 시 0
-  mass: 0.02
+cube:                         # 평가 물체: STS3215 모터를 넣은 상자 (2026-12-01, 모든 시행 동일)
+  size_m: [0.038, 0.057, 0.057]   # [반지름 방향(집게가 잡는 폭), 접선 방향, 높이]. 실물 5.7 x 3.8 x 5.7 cm
+  mass: 0.0725                # 추정 65~80 g의 가운데. 실측하면 교체
+  yaw_mode: radial            # 3.8 cm 변이 베이스 회전축 P에서 바깥으로 향하는 선과 나란하게 (집게가 반지름 방향으로 닫힘)
+  pan_axis_xy: [0.0388, 0.0]  # P (로봇 좌표, m)
+  yaw_jitter_deg: [-10, 10]   # 학습 시 반지름 방향에 더하는 회전 오차. 평가 시 0
   friction: [1.0, 0.005, 0.0001]
   rgba: [0.9, 0.2, 0.2, 1.0]
 

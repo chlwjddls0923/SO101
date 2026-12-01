@@ -18,7 +18,7 @@ from envs.so101_pick_place import SO101PickPlaceEnv
 
 def main():
     cfg = load_yaml("configs/bc.yaml")["demos"]
-    env = SO101PickPlaceEnv(cfg["dr_config"])
+    env = SO101PickPlaceEnv(cfg["dr_config"], task_config=cfg.get("task_config", "configs/task.yaml"))
     sp = ScriptedPickPlace(env)
     rng = np.random.default_rng(cfg["seed"])
     noise = float(cfg.get("exec_noise_std", 0.0))

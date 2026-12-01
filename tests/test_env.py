@@ -128,3 +128,15 @@ def test_push_into_goal_is_not_success():
     env.reset(seed=0, options={"object_xy": tuple(env.goal_xy)})   # 큐브가 처음부터 목표 구역 안 (밀어 넣은 상황과 같음)
     _, _, te, _, info = env.step(np.zeros(6))
     assert not info["is_success"] and not te
+
+
+def test_obs_bias_is_fixed_per_episode_and_per_axis():
+    dr = {"name": "B", "params": {
+        "obs_bias": {"per_axis": [{"type": "constant", "value": 3.0, "unit": "mm"},
+                                  {"type": "constant", "value": -2.0, "unit": "mm"},
+                                  {"type": "constant", "value": 0.0, "unit": "mm"}]}}}
+    env = SO101PickPlaceEnv(dr)
+    obs, _ = env.reset(seed=0, options={"object_xy": (0.2, 0.0)})
+    for _ in range(3):
+        obs, *_ = env.step(np.zeros(6))
+        assert np.allclose(obs[7:10] - env.obj_pos(), [0.003, -0.002, 0.0], atol=1e-9)

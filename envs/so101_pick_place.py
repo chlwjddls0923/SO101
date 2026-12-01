@@ -21,6 +21,13 @@ OBS_DIM = 13
 ACT_DIM = 6
 
 
+def cube_half_extents(c: dict) -> np.ndarray:
+    """물체 반 크기 [x, y, z]. size_m(전체 크기 3개) 또는 예전 형식 half_size(정육면체)."""
+    if "size_m" in c:
+        return np.asarray(c["size_m"], float) / 2
+    return np.full(3, float(c["half_size"]))
+
+
 def build_model(task: dict) -> mujoco.MjModel:
     spec = mujoco.MjSpec.from_file(str(PROJECT_ROOT / task["model"]["mjcf"]))
     spec.option.timestep = task["model"]["physics_timestep"]
@@ -29,10 +36,11 @@ def build_model(task: dict) -> mujoco.MjModel:
     wb.add_geom(name="table", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[1, 1, 0.05],
                 pos=[0, 0, task["table"]["height"]], rgba=[0.6, 0.6, 0.6, 1])
     c = task["cube"]
-    body = wb.add_body(name="cube", pos=[0.2, 0, c["half_size"]])
+    half = cube_half_extents(c)
+    body = wb.add_body(name="cube", pos=[0.2, 0, half[2]])
     body.add_freejoint(name="cube_free")
     # priority=2: 그리퍼(priority=1)와 테이블 접촉 모두에서 큐브의 마찰계수를 쓰도록 해 마찰 DR이 효과를 갖게 한다
-    body.add_geom(name="cube", type=mujoco.mjtGeom.mjGEOM_BOX, size=[c["half_size"]] * 3,
+    body.add_geom(name="cube", type=mujoco.mjtGeom.mjGEOM_BOX, size=half.tolist(),
                   mass=c["mass"], friction=c["friction"], condim=6, priority=2,
                   solref=[0.01, 1], rgba=c["rgba"])
     g = task["goal"]["pos"]
@@ -90,7 +98,7 @@ class SO101PickPlaceEnv(gym.Env):
         self.max_steps = int(round(self.task["episode"]["time_limit_s"] * self.task["control"]["hz"]))
         self.max_delta = np.asarray(self.task["control"]["max_delta_rad"], float)
         self.home = np.asarray(self.task["control"]["home_qpos"], float)
-        self.rest_z = self.task["table"]["height"] + self.task["cube"]["half_size"]
+        self.rest_z = self.task["table"]["height"] + cube_half_extents(self.task["cube"])[2]
         self.goal_xy = np.asarray(self.task["goal"]["pos"], float)
         self.goal_pos = np.array([*self.goal_xy, self.rest_z])
         self.eval_positions = eval_positions
@@ -154,12 +162,20 @@ class SO101PickPlaceEnv(gym.Env):
         d.qpos[self.qadr] = q0
 
         # 큐브 초기 위치: 명목 위치 + 배치 오차
+        cc = self.task["cube"]
         if "object_xy" in options:
-            nominal, yaw = np.asarray(options["object_xy"], float), 0.0
+            nominal, train = np.asarray(options["object_xy"], float), False
         elif self.eval_positions is not None:
-            nominal, yaw = np.asarray(self.eval_positions[rng.integers(len(self.eval_positions))], float), 0.0
+            nominal, train = np.asarray(self.eval_positions[rng.integers(len(self.eval_positions))], float), False
         else:
-            nominal, yaw = self._sample_workspace(rng), np.deg2rad(rng.uniform(*self.task["cube"]["yaw_range_deg"]))
+            nominal, train = self._sample_workspace(rng), True
+        if cc.get("yaw_mode") == "radial":   # 물체가 베이스 회전축 P를 바라봄 (+ 학습 시 회전 오차)
+            p = np.asarray(cc["pan_axis_xy"], float)
+            yaw = np.arctan2(nominal[1] - p[1], nominal[0] - p[0])
+            if train:
+                yaw += np.deg2rad(rng.uniform(*cc["yaw_jitter_deg"]))
+        else:
+            yaw = np.deg2rad(rng.uniform(*cc["yaw_range_deg"])) if train else 0.0
         self.nominal_xy = nominal
         xy = nominal + self.params.object_pos_error
         d.qpos[self.cube_qadr:self.cube_qadr + 3] = [xy[0], xy[1], self.rest_z]
@@ -187,7 +203,8 @@ class SO101PickPlaceEnv(gym.Env):
         return xy
 
     def _update_detection(self):
-        self._obj_det = self.obj_pos() + self.dr.sample_obs_noise(self.np_random)
+        # 검출 좌표 = 실제 + 에피소드 고정 편향(obs_bias) + 매 스텝 흩어짐(obs_noise)
+        self._obj_det = self.obj_pos() + self.params.obs_bias + self.dr.sample_obs_noise(self.np_random)
 
     def _record(self):
         self.log["obj_true"].append(self.obj_pos())
@@ -198,6 +215,7 @@ class SO101PickPlaceEnv(gym.Env):
     def _params_dict(self) -> dict:
         p = self.params
         return {"joint_offset_deg": np.rad2deg(p.joint_offset).tolist(),
+                "obs_bias_mm": (p.obs_bias * 1000).tolist(),
                 "object_pos_error_cm": (p.object_pos_error * 100).tolist(),
                 "friction_scale": p.friction_scale, "control_delay_ms": p.control_delay * 1000,
                 "kp_scale": p.kp_scale}

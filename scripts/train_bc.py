@@ -28,7 +28,7 @@ def main():
     obs, act = d["obs"], np.clip(d["act"], -1, 1)
     torch.manual_seed(bc["train"]["seed"])
 
-    venv = VecNormalize(DummyVecEnv([lambda: SO101PickPlaceEnv("configs/dr/c0.yaml")]),
+    venv = VecNormalize(DummyVecEnv([lambda: SO101PickPlaceEnv("configs/dr/c0.yaml", task_config=tr.get("task_config", "configs/task.yaml"))]),
                         norm_obs=True, norm_reward=tr["normalize_reward"], gamma=tr["ppo"]["gamma"])
     venv.obs_rms.mean = obs.mean(0).astype(np.float64)
     venv.obs_rms.var = (obs.var(0) + 1e-6).astype(np.float64)

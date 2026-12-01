@@ -20,9 +20,12 @@ from envs.common import PROJECT_ROOT
 from envs.so101_pick_place import SO101PickPlaceEnv, load_yaml
 
 
-def make_env(dr_cfg: str, seed: int, rank: int):
+TASK_CFG = "configs/task.yaml"
+
+
+def make_env(dr_cfg: str, seed: int, rank: int, task_cfg: str = "configs/task.yaml"):
     def _f():
-        env = Monitor(SO101PickPlaceEnv(dr_cfg), info_keywords=("is_success",))
+        env = Monitor(SO101PickPlaceEnv(dr_cfg, task_config=task_cfg), info_keywords=("is_success",))
         env.reset(seed=seed * 1000 + rank)
         return env
     return _f
@@ -35,7 +38,7 @@ class SimSuccessCallback(BaseCallback):
         super().__init__()
         self.every, self.episodes, self.seed = every, episodes, seed
         self.next = every
-        self.env = SO101PickPlaceEnv("configs/dr/c0.yaml")
+        self.env = SO101PickPlaceEnv("configs/dr/c0.yaml", task_config=TASK_CFG)
         self.history = []
 
     def _on_step(self) -> bool:
@@ -90,7 +93,7 @@ class CriticWarmup(BaseCallback):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cond", required=True, choices=["C0", "C1", "C2"])
+    ap.add_argument("--cond", required=True, help="configs/train.yaml conditions의 이름 (C0sysid, C1, C2)")
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--timesteps", type=int, default=None, help="기본: configs/train.yaml total_timesteps")
     ap.add_argument("--config", default="configs/train.yaml")
@@ -99,6 +102,8 @@ def main():
     args = ap.parse_args()
 
     cfg = load_yaml(args.config)
+    global TASK_CFG
+    TASK_CFG = (cfg.get("task_overrides") or {}).get(args.cond, cfg.get("task_config", "configs/task.yaml"))
     total = args.timesteps or cfg["total_timesteps"]
     dr_cfg = cfg["conditions"][args.cond]
     out = Path(args.out) if args.out else PROJECT_ROOT / "checkpoints" / args.cond / f"seed{args.seed}"
@@ -106,8 +111,8 @@ def main():
     torch.manual_seed(args.seed)
     torch.set_num_threads(1)
 
-    SO101PickPlaceEnv(dr_cfg)  # 설정 오류(예: C2 비어 있음)를 서브프로세스 전에 잡는다
-    fns = [make_env(dr_cfg, args.seed, i) for i in range(cfg["n_envs"])]
+    SO101PickPlaceEnv(dr_cfg, task_config=TASK_CFG)  # 설정 오류(예: C2 비어 있음)를 서브프로세스 전에 잡는다
+    fns = [make_env(dr_cfg, args.seed, i, TASK_CFG) for i in range(cfg["n_envs"])]
     venv = SubprocVecEnv(fns, start_method="spawn") if cfg["n_envs"] > 1 else DummyVecEnv(fns)
     venv = VecNormalize(venv, norm_obs=cfg["normalize_obs"], norm_reward=cfg["normalize_reward"], gamma=cfg["ppo"]["gamma"])
 
@@ -136,7 +141,7 @@ def main():
     wall = time.time() - t0
     model.save(out / "final.zip")
     venv.save(str(out / "vecnormalize.pkl"))
-    meta = {"cond": args.cond, "seed": args.seed, "dr_config": dr_cfg, "init": init, "timesteps": int(model.num_timesteps),
+    meta = {"cond": args.cond, "seed": args.seed, "dr_config": dr_cfg, "task_config": TASK_CFG, "init": init, "timesteps": int(model.num_timesteps),
             "wall_s": round(wall, 1), "steps_per_s": round(model.num_timesteps / wall, 1),
             "sim_success_history": sim_cb.history,
             "last_ep_success_mean": float(np.mean([e["is_success"] for e in model.ep_info_buffer])) if model.ep_info_buffer else None}

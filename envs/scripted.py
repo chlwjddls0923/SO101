@@ -51,7 +51,7 @@ class ScriptedPickPlace:
     """관측 -> 행동. 단계: 위로 접근 -> 하강 -> 닫기(그리퍼 <= closed_q) -> 들기 -> 목표 위 이동 -> 내리기 -> 열기(그리퍼 >= opened_q) -> 후퇴"""
 
     def __init__(self, env, hover: float = 0.06, lift: float = 0.07, grip_open: float = 1.0,
-                 grip_close: float = 0.0, tol: float = 0.01, closed_q: float = 0.3, opened_q: float = 0.6, pass_tol: float = 0.1, z_offset: float = 0.0):
+                 grip_close: float = 0.0, tol: float = 0.01, closed_q: float = 0.35, opened_q: float = 0.6, pass_tol: float = 0.1, z_offset: float = 0.0):
         self.env = env
         self.ik = IKSolver(env.model, env.joint_names)
         self.hover, self.lift, self.tol = hover, lift, tol
@@ -75,6 +75,9 @@ class ScriptedPickPlace:
         # (BC가 같은 관측에서 '계속 기다리기'를 배워 멈추는 문제 방지)
         wp = [
             (o + [0, 0, self.hover], self.grip_open, "pass"),
+            # 하강을 나눠 거의 수직으로 내려감 (관절 보간 경로가 휘어 고정 날이 키 큰 물체 윗면을 스치는 것 방지)
+            (o + [0, 0, self.hover * 0.66], self.grip_open, None),
+            (o + [0, 0, self.hover * 0.33], self.grip_open, None),
             (o + [0, 0, 0.0], self.grip_open, None),
             (o + [0, 0, 0.0], self.grip_close, "closed"),
             (o + [0, 0, self.lift], self.grip_close, "pass"),

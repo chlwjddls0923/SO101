@@ -17,7 +17,8 @@ UNIT_TO_SI = {"deg": np.pi / 180.0, "rad": 1.0, "cm": 0.01, "mm": 0.001, "m": 1.
 PARAM_SPECS = {
     "joint_offset": (6, 0.0),       # rad, 관절별
     "object_pos_error": (2, 0.0),   # m, x/y
-    "obs_noise": (3, 0.0),          # m, x/y/z, 매 스텝
+    "obs_noise": (3, 0.0),          # m, x/y/z, 매 스텝 독립 (흩어짐)
+    "obs_bias": (3, 0.0),           # m, x/y/z, 에피소드마다 고정 (편향). C2 실측용
     "friction_scale": (1, 1.0),
     "control_delay": (1, 0.0),      # s
     "kp_scale": (1, 1.0),
@@ -62,9 +63,22 @@ class Distribution:
         return x * self.k
 
 
+class AxisDistribution:
+    """축(관절)마다 다른 분포: {per_axis: [dist0, dist1, ...]}. 실측처럼 축별 편향/흩어짐이 다를 때."""
+
+    def __init__(self, cfg: dict, root: Path = PROJECT_ROOT):
+        self.dists = [Distribution(c, root) for c in cfg["per_axis"]]
+
+    def sample(self, rng: np.random.Generator, size: int) -> np.ndarray:
+        if size != len(self.dists):
+            raise ValueError(f"per_axis 길이 {len(self.dists)} != {size}")
+        return np.array([d.sample(rng, 1)[0] for d in self.dists])
+
+
 @dataclass
 class EpisodeParams:
     joint_offset: np.ndarray = field(default_factory=lambda: np.zeros(6))
+    obs_bias: np.ndarray = field(default_factory=lambda: np.zeros(3))
     object_pos_error: np.ndarray = field(default_factory=lambda: np.zeros(2))
     friction_scale: float = 1.0
     control_delay: float = 0.0
@@ -84,7 +98,7 @@ class DomainRandomizer:
             raise ValueError(f"unknown DR params: {sorted(unknown)}")
         if not params and self.name != "C0":
             raise ValueError(f"DR condition {self.name} has no params (c2_measured.yaml가 아직 비어 있음)")
-        self.dists = {k: Distribution(v, root) for k, v in params.items()}
+        self.dists = {k: (AxisDistribution(v, root) if "per_axis" in v else Distribution(v, root)) for k, v in params.items()}
 
     def _draw(self, name: str, rng: np.random.Generator) -> np.ndarray:
         n, default = PARAM_SPECS[name]
@@ -95,6 +109,7 @@ class DomainRandomizer:
     def sample_episode(self, rng: np.random.Generator) -> EpisodeParams:
         return EpisodeParams(
             joint_offset=self._draw("joint_offset", rng),
+            obs_bias=self._draw("obs_bias", rng),
             object_pos_error=self._draw("object_pos_error", rng),
             friction_scale=float(self._draw("friction_scale", rng)[0]),
             control_delay=max(0.0, float(self._draw("control_delay", rng)[0])),
