@@ -176,8 +176,20 @@ class RealArm:
     def max_step(self, dt: float) -> float:
         return np.deg2rad(self.safety["max_joint_vel_deg_s"]) * self.speed_scale * dt
 
-    def command(self, q_target: np.ndarray, dt: float) -> np.ndarray:
-        """한 주기 명령. 범위로 자르고 속도 제한을 건 실제 명령값을 돌려준다. E-STOP이면 현재 자세 유지."""
+    def check_measured(self, q_meas: np.ndarray) -> str | None:
+        """측정 자세 기준 안전 검사 (정책 실행용): 실제 파지점의 높이와 작업 반경."""
+        p = self.grasp_point(q_meas)
+        r = np.linalg.norm(p[:2])
+        if r > self.safety["workspace_radius_m"]:
+            return f"measured workspace radius {r:.3f} m"
+        if p[2] < self.safety["min_ee_height_m"]:
+            return f"measured grasp point height {p[2] * 1000:.1f} mm"
+        return None
+
+    def command(self, q_target: np.ndarray, dt: float, q_meas: np.ndarray | None = None) -> np.ndarray:
+        """한 주기 명령. 범위로 자르고 속도 제한을 건 실제 명령값을 돌려준다. E-STOP이면 현재 자세 유지.
+        q_meas를 주면(정책 실행) 명령값 대신 측정 자세로 높이/반경을 검사한다: 서보가 물러 정책의 명령 목표는 실제 자세보다
+        한참 앞서(예: 실제 65 mm일 때 명령 9 mm) 명령값 기준 검사는 정상 동작을 막는다. 시뮬과 같이 명령은 관절 범위로만 자른다."""
         self._log_tick(dt)
         if self.estop is not None and self.estop.stop.is_set():
             raise KeyboardInterrupt("E-STOP")
@@ -185,7 +197,7 @@ class RealArm:
         ref = self.last_cmd if self.last_cmd is not None else self.read_q()
         step = self.max_step(dt)
         q = ref + np.clip(q_target - ref, -step, step)
-        why = self.check(q, ref)
+        why = self.check(q, ref) if q_meas is None else self.check_measured(q_meas)
         if why:
             raise RuntimeError(f"안전 검사 실패: {why}")
         if self.sim:

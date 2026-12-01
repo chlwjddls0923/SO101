@@ -42,3 +42,6 @@ logs/
 
 # 보정 화면 (방이 찍힘)
 data/calib_place/
+
+# 실물 평가 시행별 기록 (용량 큼)
+data/real_eval/
