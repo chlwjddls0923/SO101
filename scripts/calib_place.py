@@ -227,7 +227,10 @@ def main():
                 q_aside[0] = np.deg2rad(-80.0) if y <= 0 else np.deg2rad(80.0)   # 팬 -80 -> 집게 y +22 cm (왼쪽), +80 -> y -22 cm
                 arm.move_to(np.clip(q_aside, arm.q_lo, arm.q_hi), hz=HZ, settle=1.0)   # 검출 전 정지
                 cs, inl = [], []
-                for _ in range(args.frames):
+                t_det = time.time()
+                for fk in range(args.frames):
+                    if real and (time.time() - t_det > 4.0 or (fk >= 4 and not cs)):
+                        break   # 검출 시간 상한 4초, 처음 4프레임 안에 못 찾으면 포기 (못 찾으면 프레임마다 전체 탐색이라 오래 걸림)
                     if real:
                         img = det.grab()
                         r = det.tf.detect(img) if img is not None else None
