@@ -40,12 +40,15 @@ def main():
     ap.add_argument("--camera", type=int, default=None)
     ap.add_argument("--frames", type=int, default=300)
     ap.add_argument("--save", default=None)
+    ap.add_argument("--cube-size", type=float, default=None, help="화면에 띄운 큐브 마커처럼 크기가 다를 때 실측 한 변(m)")
+    ap.add_argument("--true-xy", type=float, nargs=2, default=None, help="큐브 마커를 둔 실제 로봇 좌표(m). 주면 평균 편향 계산")
+    ap.add_argument("--note", default="")
     args = ap.parse_args()
     cfg = load_yaml("configs/aruco.yaml")
     cam_i = cfg["camera"]["index"] if args.camera is None else args.camera
     d = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, cfg["dictionary"]))
     det = cv2.aruco.ArucoDetector(d, cv2.aruco.DetectorParameters())
-    sizes = {cfg["cube_marker"]["id"]: cfg["cube_marker"]["size_m"], cfg["ref_marker"]["id"]: cfg["ref_marker"]["size_m"]}
+    sizes = {cfg["cube_marker"]["id"]: args.cube_size or cfg["cube_marker"]["size_m"], cfg["ref_marker"]["id"]: cfg["ref_marker"]["size_m"]}
     K = dist = None
     ip = PROJECT_ROOT / cfg["camera"]["intrinsics_file"]
     if ip.exists():
@@ -107,8 +110,13 @@ def main():
         out["markers"][str(i)] = m
     if cube_robot:
         cr = np.array(cube_robot) * 1000
-        out["cube_in_robot_mm"] = {"n": len(cr), "mean": np.round(cr.mean(0), 1).tolist(), "std": np.round(cr.std(0), 2).tolist(),
+        out["cube_in_robot_mm"] = {"n": len(cr), "mean": np.round(cr.mean(0), 1).tolist(),
+                                   "frame_jitter_std": np.round(cr.std(0), 2).tolist(),     # 프레임 간 흔들림 (매 스텝 독립 성분)
                                    "p2p": np.round(cr.max(0) - cr.min(0), 2).tolist()}
+        if args.true_xy:
+            b = cr.mean(0)[:2] - np.array(args.true_xy) * 1000
+            out["cube_in_robot_mm"]["bias_xy"] = np.round(b, 1).tolist()                     # 평균 편향 (고정 성분)
+    out["note"] = args.note
     print(json.dumps(out, indent=2, ensure_ascii=False))
     if args.save:
         Path(args.save).write_text(json.dumps(out, indent=2, ensure_ascii=False))
