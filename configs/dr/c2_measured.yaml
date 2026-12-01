@@ -1,0 +1,11 @@
+# C2: 주제 A 실측 분포로 DR. 주제 A 데이터가 들어오면 채운다.
+# 비어 있는 동안(params: {}) C2로 학습/평가하면 오류를 낸다 (C0과 같아지는 것을 막기 위해).
+# 형식 예:
+#   joint_offset:     {type: normal, mean: 0.0, std: 0.8, unit: deg}
+#   object_pos_error: {type: empirical, samples_csv: data/topicA/placement_error.csv, column: err_cm, unit: cm}
+#   obs_noise:        {type: empirical, samples_csv: data/topicA/detect_error.csv, column: err_cm, unit: cm}
+#   friction_scale:   {type: normal, mean: 1.0, std: 0.1, unit: scale}
+#   control_delay:    {type: constant, value: 30.0, unit: ms}     # 명령-엔코더 응답 사이 실측 시간
+#   kp_scale:         {type: constant, value: 1.0, unit: scale}   # 4-3 정합 결과로 결정
+name: C2
+params: {}

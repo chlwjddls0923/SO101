@@ -1,0 +1,35 @@
+# C1: 추측 범위의 균등분포 DR (계획서 2절)
+# 분포 형식: uniform{low, high} | normal{mean, std} | empirical{samples_csv, column} | constant{value}
+# unit: deg / cm / m / ms / s / rad / scale(곱셈 배율)
+name: C1
+params:
+  joint_offset:          # 관절별 고정 오프셋 (에피소드마다 샘플). TBD +-[2] deg
+    type: uniform
+    low: -2.0
+    high: 2.0
+    unit: deg
+  object_pos_error:      # 물체 초기 위치 오차 (x, y 각각). TBD +-[2] cm
+    type: uniform
+    low: -2.0
+    high: 2.0
+    unit: cm
+  obs_noise:             # 관측(물체 좌표) 노이즈 (x, y, z 각각, 매 스텝). TBD +-[1] cm
+    type: uniform
+    low: -1.0
+    high: 1.0
+    unit: cm
+  friction_scale:        # 큐브 마찰계수 배율
+    type: uniform
+    low: 0.5
+    high: 1.5
+    unit: scale
+  control_delay:         # 제어 지연. TBD 0~[50] ms
+    type: uniform
+    low: 0.0
+    high: 50.0
+    unit: ms
+  kp_scale:              # 액추에이터 게인 배율
+    type: uniform
+    low: 0.8
+    high: 1.2
+    unit: scale

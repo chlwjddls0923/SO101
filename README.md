@@ -33,3 +33,13 @@ python3.11 -m venv .venv
 .venv/bin/python -m mujoco.viewer --mjcf=third_party/robotstudio_so101/scene.xml   # 모델 보기 (선택)
 ```
 저장소 파악 결과: [docs/B1_repo_survey.md](docs/B1_repo_survey.md)
+
+### 2. 환경과 DR 확인 (B-2)
+
+```bash
+.venv/bin/python -m pytest -q tests/test_env.py                    # DR 범위/단위, 실패 판정 순서, 지연, 오프셋
+.venv/bin/python scripts/check_scripted.py configs/dr/c0.yaml 20   # IK 규칙 정책으로 작업이 풀리는지 확인
+.venv/bin/python scripts/check_scripted.py configs/dr/c1_guess.yaml 100
+```
+- 조건 선택: `SO101PickPlaceEnv("configs/dr/c1_guess.yaml")`. 작업/보상/판정 기준은 `configs/task.yaml`.
+- `configs/dr/c2_measured.yaml`은 주제 A 데이터가 들어오기 전까지 비어 있고, 그 상태로 C2를 쓰면 오류를 낸다.
