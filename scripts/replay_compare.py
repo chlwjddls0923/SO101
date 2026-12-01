@@ -162,6 +162,11 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     tag = "real" if args.real else "dryrun"
 
+    if args.real:
+        ans = input("\n위 계획대로 실물 팔로워를 움직입니다. 팔 주변을 비웠으면 Enter, 취소하려면 q 입력 후 Enter: ")
+        if ans.strip().lower() == "q":
+            print("취소했습니다. 로봇은 움직이지 않았습니다.")
+            return
     arm.connect()
     try:
         with EStop() as es:
