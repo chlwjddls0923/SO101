@@ -68,3 +68,10 @@ cp -R configs/calibration/robots configs/calibration/teleoperators ~/.cache/hugg
   .venv/bin/lerobot-calibrate --robot.type=so101_follower --robot.port=<팔로워 포트> --robot.id=soreal_follower
   .venv/bin/lerobot-calibrate --teleop.type=so101_leader --teleop.port=<리더 포트> --teleop.id=soreal_leader
   ```
+
+### 관절 기준 실물 확인 (B-1 보완)
+
+```bash
+.venv/bin/python scripts/read_joints.py --label 자세1   # 팔로워 각도 읽기만 함 (토크 안 켬, 로봇 안 움직임)
+```
+토크를 끈 상태에서 손으로 자세를 잡고 읽어 `configs/joint_map.yaml`의 방향과 0점을 정했다(결과는 파일 주석 참고).
