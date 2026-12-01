@@ -1,0 +1,4 @@
+cond,n,successes,success_rate,final_err_mm_median,fail_perception,fail_reach,fail_grasp,fail_drop,fail_other,note
+C0,200,200.0,1.0,0.9783988430176024,0.0,0.0,0.0,0.0,0.0,"평가 격자 20개 위치 순환, 개루프 IK 정책"
+C1,200,68.0,0.34,120.73420144973817,0.0,110.0,10.0,0.0,12.0,"평가 격자 20개 위치 순환, 개루프 IK 정책"
+C2,0,,,,,,,,,c2_measured.yaml 비어 있음 (주제 A 데이터 대기)

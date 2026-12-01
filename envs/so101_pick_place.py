@@ -165,7 +165,8 @@ class SO101PickPlaceEnv(gym.Env):
         self.delay_steps = int(round(self.params.control_delay / m.opt.timestep))
         self.ctrl_queue: deque[np.ndarray] = deque([d.ctrl[self.act_ids].copy()] * self.delay_steps)
         self.steps = 0
-        self.lifted_ever = False
+        self.lifted_ever = False   # 양쪽 날로 잡고 grasp_lift_m 이상 (보상의 place 단계 시작 조건)
+        self.raised_ever = False   # 큐브 높이가 한 번이라도 success.require_lift_m 이상 (성공 조건)
         self.log = {k: [] for k in ("obj_true", "obj_det", "grasp_pt", "gripper_q")}
         self._update_detection()
         self._record()
@@ -216,6 +217,9 @@ class SO101PickPlaceEnv(gym.Env):
         grasped = f_contact and m_contact
         if grasped and height >= self.task["failure"]["grasp_lift_m"]:
             self.lifted_ever = True
+        req = self.task["success"].get("require_lift_m")
+        if req is not None and height >= req:
+            self.raised_ever = True
         success = self._is_success(obj)
         out_of_bounds = bool(np.linalg.norm(obj[:2]) > 0.6 or obj[2] < self.task["table"]["height"] - 0.05)
 
@@ -244,7 +248,8 @@ class SO101PickPlaceEnv(gym.Env):
         s = self.task["success"]
         in_zone = np.all(np.abs(obj[:2] - self.goal_xy) <= s["tol_xy"])
         resting = obj[2] - self.rest_z <= s["max_height_above_rest"]
-        return bool(in_zone and resting and self._q_reported()[5] >= s["gripper_open_min"])
+        lifted_ok = self.raised_ever or s.get("require_lift_m") is None   # 밀어 넣기는 성공이 아님
+        return bool(in_zone and resting and lifted_ok and self._q_reported()[5] >= s["gripper_open_min"])
 
     def episode_summary(self, success: bool) -> dict:
         fcfg = dict(self.task["failure"], tol_xy=self.task["success"]["tol_xy"])

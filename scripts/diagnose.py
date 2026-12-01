@@ -107,7 +107,7 @@ def main():
     meta_p = PROJECT_ROOT / args.ckpt / "train_meta.json"
     if meta_p.exists():
         m = json.loads(meta_p.read_text())
-        report["train_speed"] = {k: m[k] for k in ("timesteps", "wall_s", "steps_per_s")}
+        report["train_speed"] = {k: m[k] for k in ("timesteps", "wall_s", "steps_per_s", "pairs", "epochs") if k in m}
         print("\ntrain:", report["train_speed"])
     tag = args.tag or "_".join(Path(args.ckpt).parts[-2:])
     out = PROJECT_ROOT / "results" / f"diagnose_{tag}.json"

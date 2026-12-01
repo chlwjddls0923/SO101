@@ -85,3 +85,15 @@ cp -R configs/calibration/robots configs/calibration/teleoperators ~/.cache/hugg
 .venv/bin/python scripts/diagnose.py --ckpt checkpoints/C0/seed0 --episodes 50   # 단계별 진단
 ```
 체크포인트는 `checkpoints/{C0,C1,C2}/seed{n}/`(final.zip, vecnormalize.pkl, train_meta.json)에 저장되며 git에는 올리지 않는다.
+
+#### BC 초기화 (B-4, PPO 시작점)
+
+```bash
+.venv/bin/python scripts/eval_scripted.py --episodes 200   # IK 정답 정책 조건별 성공률 -> results/ik_scripted_by_condition.csv
+.venv/bin/python scripts/collect_demos.py                   # C0 IK 시연 (DART 노이즈) -> data/demos/c0_ik.npz (git 제외)
+.venv/bin/python scripts/train_bc.py                        # BC -> checkpoints/BC (git 제외)
+.venv/bin/python scripts/diagnose.py --ckpt checkpoints/BC --tag BC
+.venv/bin/python scripts/train.py --cond C0 --seed 0        # configs/train.yaml init.checkpoint=checkpoints/BC 에서 시작
+bash scripts/train_all.sh "C0 C1" "0 1 2"                    # 조건 x 시드 순차 학습
+```
+결과 요약: [results/b4_bc_ppo.md](results/b4_bc_ppo.md)

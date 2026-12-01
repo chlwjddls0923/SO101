@@ -121,3 +121,10 @@ def test_no_grasp_reward_for_closing_in_air():
     for _ in range(20):
         _, _, _, _, info = env.step(np.array([0, 0, 0, 0, 0, -1.0]))   # 큐브와 떨어진 곳에서 그리퍼만 닫기
     assert not info["holding"]
+
+
+def test_push_into_goal_is_not_success():
+    env = SO101PickPlaceEnv("configs/dr/c0.yaml")
+    env.reset(seed=0, options={"object_xy": tuple(env.goal_xy)})   # 큐브가 처음부터 목표 구역 안 (밀어 넣은 상황과 같음)
+    _, _, te, _, info = env.step(np.zeros(6))
+    assert not info["is_success"] and not te

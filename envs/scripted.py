@@ -48,19 +48,19 @@ class IKSolver:
 
 
 class ScriptedPickPlace:
-    """관측 -> 행동. 단계: 위로 접근 -> 하강 -> 닫기 -> 들기 -> 목표 위 이동 -> 내리기 -> 열기 -> 후퇴"""
+    """관측 -> 행동. 단계: 위로 접근 -> 하강 -> 닫기(그리퍼 <= closed_q) -> 들기 -> 목표 위 이동 -> 내리기 -> 열기(그리퍼 >= opened_q) -> 후퇴"""
 
     def __init__(self, env, hover: float = 0.06, lift: float = 0.07, grip_open: float = 1.0,
-                 grip_close: float = 0.0, tol: float = 0.01):
+                 grip_close: float = 0.0, tol: float = 0.01, closed_q: float = 0.3, opened_q: float = 0.6, pass_tol: float = 0.1):
         self.env = env
         self.ik = IKSolver(env.model, env.joint_names)
         self.hover, self.lift, self.tol = hover, lift, tol
         self.grip_open, self.grip_close = grip_open, grip_close
+        self.closed_q, self.opened_q, self.pass_tol = closed_q, opened_q, pass_tol
         self.reset()
 
     def reset(self):
         self.phase = 0
-        self.wait = 0
         self.obj0 = None
         self.q_goal = None
 
@@ -70,15 +70,17 @@ class ScriptedPickPlace:
         if self.obj0 is None:
             self.obj0 = obj.copy()        # 초기 검출값으로 계획 (매 스텝 노이즈를 따라가지 않음)
         o, rz = self.obj0, self.env.rest_z
-        wp = [  # (파지점 목표, 그리퍼, 대기 스텝)
-            (o + [0, 0, self.hover], self.grip_open, 0),
-            (o + [0, 0, 0.0], self.grip_open, 0),
-            (o + [0, 0, 0.0], self.grip_close, 12),
-            (o + [0, 0, self.lift], self.grip_close, 0),
-            (np.array([goal[0], goal[1], rz + self.lift]), self.grip_close, 0),
-            (np.array([goal[0], goal[1], rz + 0.005]), self.grip_close, 5),
-            (np.array([goal[0], goal[1], rz + 0.005]), self.grip_open, 10),
-            (np.array([goal[0], goal[1], rz + self.hover]), self.grip_open, 0),
+        # (파지점 목표, 그리퍼 목표, 넘어가는 추가 조건). 대기 카운터 대신 관측으로 확인 가능한 조건만 쓴다
+        # (BC가 같은 관측에서 '계속 기다리기'를 배워 멈추는 문제 방지)
+        wp = [
+            (o + [0, 0, self.hover], self.grip_open, "pass"),
+            (o + [0, 0, 0.0], self.grip_open, None),
+            (o + [0, 0, 0.0], self.grip_close, "closed"),
+            (o + [0, 0, self.lift], self.grip_close, "pass"),
+            (np.array([goal[0], goal[1], rz + self.lift]), self.grip_close, "pass"),
+            (np.array([goal[0], goal[1], rz + 0.005]), self.grip_close, None),
+            (np.array([goal[0], goal[1], rz + 0.005]), self.grip_open, "opened"),
+            (np.array([goal[0], goal[1], rz + self.hover]), self.grip_open, None),
         ]
         return wp
 
@@ -86,19 +88,21 @@ class ScriptedPickPlace:
         wp = self._plan(obs)
         if self.phase >= len(wp):
             return np.zeros(6, np.float32)
-        pos, grip, wait = wp[self.phase]
+        pos, grip, cond = wp[self.phase]
         if self.q_goal is None:
             q5 = self.ik.solve(pos, obs[:5])
             self.q_goal = np.append(q5, grip)
         q = obs[:6]
         a = np.clip((self.q_goal - self.env.target) / self.env.max_delta, -1, 1)
         # 팔은 실제 각도로, 그리퍼는 명령 도달로 판정 (물체를 쥐면 그리퍼는 목표각까지 못 감)
-        reached = (np.max(np.abs(self.q_goal[:5] - q[:5])) < 0.03
-                   and abs(self.q_goal[5] - self.env.target[5]) < 1e-6)
+        tol = self.pass_tol if cond == "pass" else 0.03   # 경유점은 멈추지 않고 지나감 (BC가 경유점에서 멈추는 문제 방지)
+        reached = (np.max(np.abs(self.q_goal[:5] - q[:5])) < tol
+                   and abs(self.q_goal[5] - self.env.target[5]) < 0.02)
+        if cond == "closed":
+            reached = reached and q[5] <= self.closed_q
+        elif cond == "opened":
+            reached = reached and q[5] >= self.opened_q
         if reached:
-            self.wait += 1
-            if self.wait > wait:
-                self.phase += 1
-                self.wait = 0
-                self.q_goal = None
+            self.phase += 1
+            self.q_goal = None
         return a.astype(np.float32)

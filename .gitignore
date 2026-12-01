@@ -30,3 +30,6 @@ third_party/mujoco_menagerie/
 # 비밀 정보
 .env
 *.token
+
+# IK 시연 데이터 (scripts/collect_demos.py로 재생성 가능)
+data/demos/

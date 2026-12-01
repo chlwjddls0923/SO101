@@ -35,6 +35,7 @@ success:
   tol_xy: 0.02                # TBD +-[2] cm (x, y 각각)
   gripper_open_min: 0.6       # 그리퍼 관절이 이 값(rad) 이상이면 '열림'. 임시 기본값
   max_height_above_rest: 0.01 # 큐브가 테이블에 놓여 있어야 함
+  require_lift_m: 0.01        # 에피소드 중 한 번 이상 큐브가 1 cm 이상 들려야 성공 (밀어 넣기 제외). null이면 조건 없음
 
 failure:                      # 계획서 5절. 순서대로 판정
   perception_err_m: 0.015     # TBD [1.5] cm
