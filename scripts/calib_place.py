@@ -9,6 +9,7 @@
 동작 (속도 50%):
   홈 자세(집게 열림) -> 음성 안내 후 상자를 집게에 넣음(세워서, 무늬 면 위, 3.8 cm 폭) -> 10초 뒤 천천히 닫고 막히면 6도만 더 조임
   9곳마다: 위 4.5~6 cm -> 수직 하강(마지막 2 cm는 더 느리게) -> 바닥 3 mm 위에서 집게 열기 -> 위로 -> 홈으로 물러남 -> 30프레임 검출
+  (홈 자세의 팔이 상자 위를 가려서 검출 전 팬을 상자 반대쪽으로 80도 돌려 비킴, 2026-12-02 실물 검출 0/30)
   -> (실물 기본) 홈에서 사람이 상자를 다시 집게에 넣음 / (--regrasp robot) 로봇이 다시 집음
   마지막 위치에 상자를 둔 채 홈으로 물러나 끝.
 예: python scripts/calib_place.py --dry-run           # 시뮬 + 가상 카메라
@@ -218,7 +219,11 @@ def main():
                 p_rel = arm.grasp_point(q_rel)
                 arm.move_to(np.append(q[:5], GRIP_OPEN), hz=HZ)            # 놓기
                 q = pl.descend(x, y, z_rel, z_hov, GRIP_OPEN, np.append(q[:5], GRIP_OPEN))
-                arm.move_to(q_open, hz=HZ)                                 # 홈으로 물러남 (윗면을 가리지 않게)
+                arm.move_to(q_open, hz=HZ)                                 # 홈으로
+                # 홈 자세의 팔(손목 x 14~27 cm, 높이 15~25 cm)이 상자 위를 가리므로, 상자 반대쪽으로 팬을 80도 돌려 비킴
+                q_aside = q_open.copy()
+                q_aside[0] = np.deg2rad(-80.0) if y <= 0 else np.deg2rad(80.0)   # 팬 -80 -> 집게 y +22 cm (왼쪽), +80 -> y -22 cm
+                arm.move_to(np.clip(q_aside, arm.q_lo, arm.q_hi), hz=HZ)
                 time.sleep(0.5 if real else 0)
                 cs, inl = [], []
                 for _ in range(args.frames):
@@ -246,6 +251,7 @@ def main():
                 print(f"[{i}] ({x * 100:.1f}, {y * 100:+.1f}) cm: 검출 {len(cs)}/{args.frames}, 놓은 파지점 {np.round(p_rel * 100, 2).tolist()} cm", flush=True)
                 if i == len(TARGETS) - 1:
                     break
+                arm.move_to(q_open, hz=HZ)                                 # 다시 홈 (다음 쥐기)
                 save_partial(rows, real)
                 if regrasp == "user":
                     hold = user_insert(False)
