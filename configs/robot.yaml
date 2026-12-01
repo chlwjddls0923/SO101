@@ -7,10 +7,12 @@ leader:
   port: /dev/tty.usbmodem5B910263121   # 주제 B에서는 사용하지 않음
   id: soreal_leader       # configs/calibration/teleoperators/so_leader/soreal_leader.json
 safety:
-  speed_scale: 0.5        # TBD 처음 실행 [50]%
-  max_joint_vel_deg_s: 60 # 임시 기본값
+  speed_scale: 0.5        # TBD 처음 실행 [50]%. 2026-12-01 지시: 첫 정합은 0.25(큐브 없이) -> 0.5
+  max_joint_vel_deg_s: 60 # 임시 기본값. 실제 한계 = 60 x speed_scale (25%면 15 deg/s)
+  torque_limit_body: 600  # 몸체 5관절 런타임 토크 제한 Torque_Limit (0~1000, RAM: 전원 끄면 초기화). 그리퍼는 LeRobot 기본 Max_Torque 500
+  joint_margin_deg: 5     # 캘리브레이션 범위 양 끝에서 이만큼 안쪽까지만 명령
   workspace_radius_m: 0.35
-  min_ee_height_m: 0.005
-  stop_key: space         # 즉시 정지 키
+  min_ee_height_m: 0.011  # 파지점 최저 높이. 집게 끝은 파지점보다 8 mm 아래 -> 끝 기준 약 3 mm. 큐브 중심(1.25 cm) 파지는 허용
+  stop_key: any           # 실행 중 터미널에서 아무 키나 누르면 즉시 정지(현재 자세 유지)
 camera:
   detector: hsv           # TBD [HSV 색 검출 또는 ArUco, 팀 결정]

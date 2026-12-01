@@ -104,3 +104,19 @@ bash scripts/train_all.sh "C0 C1" "0 1 2"                    # 조건 x 시드 �
 .venv/bin/python scripts/eval_sim.py --conds C0 C1 C2 --episodes 200   # -> results/sim_eval.csv, sim_eval_episodes.csv
 ```
 평가 환경은 C0, C2(실측 분포)이고 C1은 참고용. C2 설정이 비어 있으면 그 환경과 C2 정책은 건너뛴다. 요약: [results/sim_eval.md](results/sim_eval.md)
+
+### 3. 사전 정합 (B-3)
+
+안전 장치(`envs/real_robot.py`, `configs/robot.yaml` safety):
+- 비상정지: 실행 중 **터미널에서 아무 키나** 누르면 즉시 현재 자세를 유지하고 이후 명령을 멈춘다(토크는 유지, 팔이 떨어지지 않음).
+  Ctrl+C도 같다. 끝낼 때는 팔을 받친 뒤 Enter를 눌러 토크를 끈다. 하드웨어 비상정지는 팔로워 12V 전원 분리(팔에 힘이 빠지므로 팔을 받칠 것).
+- 토크 제한: 몸체 5관절 `Torque_Limit` 600/1000(RAM, 전원을 끄면 초기화), 그리퍼는 LeRobot 기본(Max_Torque 500, 보호 전류 250, 과부하 25%).
+- 연결 시 토크를 켜기 전에 목표 위치를 현재 위치로 맞춰 팔이 튀지 않게 한다. 캘리브레이션이 파일과 다르면 진행하지 않는다.
+- 명령마다 관절 범위(캘리브레이션 범위 안쪽 5°), 관절 속도(60°/s x speed), 파지점 반경 0.35 m 이하, 높이 1.1 cm 이상을 검사한다.
+  궤적 전체를 실행 전에 같은 검사로 먼저 확인한다.
+
+```bash
+.venv/bin/python scripts/replay_compare.py --dry-run --speed 0.25        # 실물 대신 시뮬로 절차 검증 (로봇 안 움직임)
+.venv/bin/python scripts/replay_compare.py --real --speed 0.25 --traj sine_seq   # 실물 첫 실행: 큐브 없이 25%
+.venv/bin/python scripts/replay_compare.py --real --speed 0.5             # 이후 50%
+```
