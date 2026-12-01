@@ -51,6 +51,7 @@ def main():
     ap.add_argument("--cond", default=None, help="조건별 BC: 검증 손실 + 자기 조건 환경 롤아웃으로 에폭 선택")
     ap.add_argument("--select-every", type=int, default=5)
     ap.add_argument("--val-episodes", type=int, default=100)
+    ap.add_argument("--obs-pipeline", action="store_true", help="검증 롤아웃도 실물 관측 방식 환경에서 (시연을 그렇게 모았을 때)")
     args = ap.parse_args()
     bc = load_yaml("configs/bc.yaml")
     tr = load_yaml("configs/train.yaml")
@@ -91,7 +92,12 @@ def main():
     if args.cond:
         dr_cfg = tr["conditions"][args.cond]
         task_cfg = (tr.get("task_overrides") or {}).get(args.cond, tr.get("task_config", "configs/task.yaml"))
-        env = SO101PickPlaceEnv(dr_cfg, task_config=task_cfg)
+        if args.obs_pipeline:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            from eval_obs_pipeline import make_env
+            env = make_env(dr_cfg, task_cfg, True)
+        else:
+            env = SO101PickPlaceEnv(dr_cfg, task_config=task_cfg)
 
     with torch.no_grad():
         pol.log_std.fill_(bc["init_log_std"])
@@ -135,7 +141,7 @@ def main():
         selected = {"epoch": best[1], "val_rollout_success": best[0][0], "val_mse": -best[0][1]}
     model.save(out / "final.zip")
     venv.save(str(out / "vecnormalize.pkl"))
-    meta = {"demos": demos, "seed": seed, "cond": args.cond, "pairs_train": int(n), "pairs_val": int(len(xv)),
+    meta = {"obs_pipeline": bool(args.obs_pipeline), "demos": demos, "seed": seed, "cond": args.cond, "pairs_train": int(n), "pairs_val": int(len(xv)),
             "episodes": int(len(np.unique(ep))), "epochs": bc["train"]["epochs"], "final_mse": hist[-1]["train_mse"],
             "selected": selected, "val_episodes": args.val_episodes if env is not None else None,
             "wall_s": round(time.time() - t0, 1), "init_log_std": bc["init_log_std"], "history": hist}

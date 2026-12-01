@@ -1,0 +1,51 @@
+cond,seed,factor,label,level,n,successes,success_rate
+BCcond_C0sysid,seed0,base,기준 (주입 없음),-,60,60,1.0
+BCcond_C0sysid,seed1,base,기준 (주입 없음),-,60,60,1.0
+BCcond_C0sysid,seed2,base,기준 (주입 없음),-,60,57,0.95
+BCcond_C0sysid,seed3,base,기준 (주입 없음),-,60,60,1.0
+BCcond_C0sysid,seed4,base,기준 (주입 없음),-,60,60,1.0
+BCcond_C0sysid,seed5,base,기준 (주입 없음),-,60,57,0.95
+BCcond_C0sysid,seed6,base,기준 (주입 없음),-,60,60,1.0
+BCcond_C0sysid,seed7,base,기준 (주입 없음),-,60,60,1.0
+BCcond_C0sysid,seed8,base,기준 (주입 없음),-,60,60,1.0
+BCcond_C0sysid,seed9,base,기준 (주입 없음),-,60,57,0.95
+BCcond_C0sysid,seed0,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,53,0.8833333333333333
+BCcond_C0sysid,seed1,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,51,0.85
+BCcond_C0sysid,seed2,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,48,0.8
+BCcond_C0sysid,seed3,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,53,0.8833333333333333
+BCcond_C0sysid,seed4,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,49,0.8166666666666667
+BCcond_C0sysid,seed5,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,55,0.9166666666666666
+BCcond_C0sysid,seed6,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,50,0.8333333333333334
+BCcond_C0sysid,seed7,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,41,0.6833333333333333
+BCcond_C0sysid,seed8,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,52,0.8666666666666667
+BCcond_C0sysid,seed9,bias+delay,편향 2.5 mm + 지연 66 ms,-,60,54,0.9
+BCcond_C0sysid,seed0,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,58,0.9666666666666667
+BCcond_C0sysid,seed1,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,56,0.9333333333333333
+BCcond_C0sysid,seed2,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,53,0.8833333333333333
+BCcond_C0sysid,seed3,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,58,0.9666666666666667
+BCcond_C0sysid,seed4,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,56,0.9333333333333333
+BCcond_C0sysid,seed5,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,55,0.9166666666666666
+BCcond_C0sysid,seed6,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,58,0.9666666666666667
+BCcond_C0sysid,seed7,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,54,0.9
+BCcond_C0sysid,seed8,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,57,0.95
+BCcond_C0sysid,seed9,bias+offset,편향 2.5 mm + 관절 오프셋 0.5도,-,60,54,0.9
+BCcond_C0sysid,seed0,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,56,0.9333333333333333
+BCcond_C0sysid,seed1,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,46,0.7666666666666667
+BCcond_C0sysid,seed2,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,48,0.8
+BCcond_C0sysid,seed3,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,54,0.9
+BCcond_C0sysid,seed4,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,50,0.8333333333333334
+BCcond_C0sysid,seed5,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,55,0.9166666666666666
+BCcond_C0sysid,seed6,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,48,0.8
+BCcond_C0sysid,seed7,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,39,0.65
+BCcond_C0sysid,seed8,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,48,0.8
+BCcond_C0sysid,seed9,delay+offset,지연 66 ms + 관절 오프셋 0.5도,-,60,50,0.8333333333333334
+BCcond_C0sysid,seed0,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,52,0.8666666666666667
+BCcond_C0sysid,seed1,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,49,0.8166666666666667
+BCcond_C0sysid,seed2,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,48,0.8
+BCcond_C0sysid,seed3,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,52,0.8666666666666667
+BCcond_C0sysid,seed4,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,50,0.8333333333333334
+BCcond_C0sysid,seed5,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,50,0.8333333333333334
+BCcond_C0sysid,seed6,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,52,0.8666666666666667
+BCcond_C0sysid,seed7,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,41,0.6833333333333333
+BCcond_C0sysid,seed8,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,52,0.8666666666666667
+BCcond_C0sysid,seed9,all3,편향 2.5 mm + 지연 66 ms + 오프셋 0.5도,-,60,51,0.85

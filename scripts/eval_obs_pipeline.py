@@ -97,6 +97,13 @@ class RealObsEnv(SO101PickPlaceEnv):
         self._obj_det = self._shown
 
 
+def make_env(dr_cfg, task_cfg, pipeline: bool, **k):
+    """pipeline=True면 실물 관측 방식(지연 + 가림 + 쥔 뒤 파지점)을 쓰는 환경."""
+    if pipeline:
+        return RealObsEnv(dr_cfg, task_config=task_cfg, delay=True, occlusion=True, fkhold=True, **k)
+    return SO101PickPlaceEnv(dr_cfg, task_config=task_cfg, **k)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--conds", nargs="+", default=["BCcond_C0raw", "BCcond_C0sysid", "BCcond_C1"])
