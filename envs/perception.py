@@ -1,6 +1,7 @@
 """실물 큐브 검출 (ArUco, 상단 고정 카메라). 로봇 좌표(m)로 큐브 중심을 돌려준다.
 
-- 외부 보정 T_robot_cam: configs/camera/extrinsics.yaml (scripts/calib_extrinsics.py로 생성)
+- 외부 보정 T_robot_cam: configs/camera/extrinsics.yaml (scripts/calib_handeye.py로 생성: 로봇이 상자를 쥐고 여러 자세)
+  한계: 외부 보정이 순기구학 기준이라 관절 오프셋 오차가 카메라 편향에 섞인다 (docs/workspace_layout.md)
 - 큐브 마커(윗면) 검출 -> 카메라 좌표 -> 로봇 좌표 -> 윗면 중심에서 cube_center_below_top_m 만큼 아래 = 큐브 중심
 - 검출이 끊기면(집게가 윗면을 가림): 그리퍼가 닫혀 있고 마지막 검출이 파지점 근처면 파지점(순기구학)으로 대체,
   아니면 마지막 검출값 유지. 어떤 방식으로 값을 냈는지 source로 기록한다.
@@ -93,8 +94,8 @@ class CubeDetector:
         T = self.T_robot_cam @ T_cam_cube
         top = T[:3, 3]
         center = top - T[:3, 2] * self.cfg["cube_center_below_top_m"]   # 마커 법선 반대 방향으로 반 변
-        x_axis = T[:3, 0]
-        return center, float(np.arctan2(x_axis[1], x_axis[0]))
+        up = T[:3, 1]   # 마커 +y(1줄 방향) = 로봇에서 먼 쪽 = 상자 yaw (configs/aruco.yaml up_along)
+        return center, float(np.arctan2(up[1], up[0]))
 
     def detect(self, img: np.ndarray | None = None, grasp_point: np.ndarray | None = None,
                gripper_closed: bool = False, fk_radius: float = 0.03) -> Detection:

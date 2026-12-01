@@ -1,7 +1,8 @@
 # ArUco 물체 검출 / 카메라 외부 보정 설정 (2026-12-01 결정: ArUco)
 dictionary: DICT_4X4_50
-cube_marker:   {id: 1, size_m: 0.020}        # 상자(5.7x3.8x5.7 cm) 윗면 가운데. 마커 중심 = 윗면 중심
-ref_marker:    {id: 0, size_m: 0.050,        # 테이블 기준 마커 (외부 보정)
+cube_marker:   {id: 1, size_m: 0.035,        # 상자(5.7x3.8x5.7 cm) 윗면 가운데에 손으로 그림 (칸 5.83 mm x 6). 마커 중심 = 윗면 중심
+                up_along: outward_radial}    # 마커 1줄(위쪽)이 로봇에서 먼 쪽 = 3.8 cm 변 방향. 마커 +y = 상자 yaw
+ref_marker:    {id: 0, size_m: 0.050,        # (사용 안 함: 2026-12-01부터 외부 보정은 로봇 핸드-아이 방식 scripts/calib_handeye.py)
                 center_xy_m: [0.20, -0.17],  # 로봇 베이스 좌표 (sim과 같은 좌표계)
                 up_along_robot: "+x"}        # 인쇄된 마커의 위쪽(화살표)이 로봇 +x(정면)를 향하게 붙인다. OpenCV 마커 좌표: +y = 위쪽 -> 로봇 +x, +x = 오른쪽 -> 로봇 -y
 charuco:       {squares_x: 5, squares_y: 7, square_m: 0.030, marker_m: 0.022, first_id: 10}  # 렌즈(내부) 보정용
