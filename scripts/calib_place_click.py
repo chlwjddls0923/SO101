@@ -65,6 +65,7 @@ def click_points(win, img, n, scale, origin=(0, 0), hint=""):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-refs", action="store_true", help="검출 기준(ref_ws*)은 저장하지 않음")
+    ap.add_argument("--runs", nargs="*", default=None, help="보정에 쓸 run (기본: 전부). 예: --runs run2")
     args = ap.parse_args()
     files = sorted((PROJECT_ROOT / "results").glob("place_calib_partial_run*.json"))
     parts = {f: json.loads(f.read_text()) for f in files}
@@ -130,6 +131,8 @@ def main():
                    "note": f"놓고 물러나기 보정 화면 {r['i']} (로봇이 놓은 위치/방향). A->B = 검정 쪽 짧은 변, 화면 시계 방향"}
             (out / f"{name}.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True))
     cv2.destroyAllWindows()
+    if args.runs:
+        used = [r for r in used if r["_run"] in args.runs]
     if len(used) < 6:
         print(f"클릭한 위치 {len(used)}개 (6개 이상 필요). 보정하지 않았습니다.")
         return
