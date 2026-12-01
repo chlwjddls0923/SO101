@@ -1,0 +1,106 @@
+"""4-4 PPO 학습. 예: python scripts/train.py --cond C0 --seed 0 [--timesteps 50000]"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import numpy as np
+import torch
+from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback, CallbackList, CheckpointCallback
+from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecNormalize
+
+from envs.common import PROJECT_ROOT
+from envs.so101_pick_place import SO101PickPlaceEnv, load_yaml
+
+
+def make_env(dr_cfg: str, seed: int, rank: int):
+    def _f():
+        env = Monitor(SO101PickPlaceEnv(dr_cfg), info_keywords=("is_success",))
+        env.reset(seed=seed * 1000 + rank)
+        return env
+    return _f
+
+
+class SimSuccessCallback(BaseCallback):
+    """eval_every 스텝마다 C0(기본값) 환경에서 결정론적 정책 성공률을 측정해 기록한다."""
+
+    def __init__(self, every: int, episodes: int, seed: int):
+        super().__init__()
+        self.every, self.episodes, self.seed = every, episodes, seed
+        self.next = every
+        self.env = SO101PickPlaceEnv("configs/dr/c0.yaml")
+        self.history = []
+
+    def _on_step(self) -> bool:
+        if self.num_timesteps < self.next:
+            return True
+        self.next += self.every
+        vn = self.model.get_env()
+        succ = 0
+        for k in range(self.episodes):
+            obs, _ = self.env.reset(seed=10_000 + k)
+            while True:
+                o = vn.normalize_obs(obs[None]) if isinstance(vn, VecNormalize) else obs[None]
+                a, _ = self.model.predict(o, deterministic=True)
+                obs, r, te, tr, info = self.env.step(a[0])
+                if te or tr:
+                    succ += info["is_success"]
+                    break
+        rate = succ / self.episodes
+        self.logger.record("eval/c0_sim_success", rate)
+        self.history.append((self.num_timesteps, rate))
+        print(f"[eval] step={self.num_timesteps} c0_sim_success={rate:.3f}", flush=True)
+        return True
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cond", required=True, choices=["C0", "C1", "C2"])
+    ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--timesteps", type=int, default=None, help="기본: configs/train.yaml total_timesteps")
+    ap.add_argument("--config", default="configs/train.yaml")
+    ap.add_argument("--out", default=None, help="기본: checkpoints/{cond}/seed{n}")
+    args = ap.parse_args()
+
+    cfg = load_yaml(args.config)
+    total = args.timesteps or cfg["total_timesteps"]
+    dr_cfg = cfg["conditions"][args.cond]
+    out = Path(args.out) if args.out else PROJECT_ROOT / "checkpoints" / args.cond / f"seed{args.seed}"
+    out.mkdir(parents=True, exist_ok=True)
+    torch.manual_seed(args.seed)
+    torch.set_num_threads(1)
+
+    SO101PickPlaceEnv(dr_cfg)  # 설정 오류(예: C2 비어 있음)를 서브프로세스 전에 잡는다
+    fns = [make_env(dr_cfg, args.seed, i) for i in range(cfg["n_envs"])]
+    venv = SubprocVecEnv(fns, start_method="spawn") if cfg["n_envs"] > 1 else DummyVecEnv(fns)
+    venv = VecNormalize(venv, norm_obs=cfg["normalize_obs"], norm_reward=cfg["normalize_reward"], gamma=cfg["ppo"]["gamma"])
+
+    model = PPO("MlpPolicy", venv, seed=args.seed, device=cfg["device"], verbose=0,
+                tensorboard_log=str(PROJECT_ROOT / "runs"), **cfg["ppo"])
+    sim_cb = SimSuccessCallback(cfg["eval_every"], cfg["eval_episodes"], args.seed)
+    ckpt_cb = CheckpointCallback(max(cfg["checkpoint_every"] // cfg["n_envs"], 1), str(out), name_prefix="ppo",
+                                 save_vecnormalize=True)
+    t0 = time.time()
+    model.learn(total, callback=CallbackList([sim_cb, ckpt_cb]), tb_log_name=f"{args.cond}_seed{args.seed}",
+                progress_bar=False)
+    wall = time.time() - t0
+    model.save(out / "final.zip")
+    venv.save(str(out / "vecnormalize.pkl"))
+    meta = {"cond": args.cond, "seed": args.seed, "dr_config": dr_cfg, "timesteps": int(model.num_timesteps),
+            "wall_s": round(wall, 1), "steps_per_s": round(model.num_timesteps / wall, 1),
+            "sim_success_history": sim_cb.history,
+            "last_ep_success_mean": float(np.mean([e["is_success"] for e in model.ep_info_buffer])) if model.ep_info_buffer else None}
+    (out / "train_meta.json").write_text(json.dumps(meta, indent=2))
+    print(json.dumps(meta, indent=2))
+    venv.close()
+
+
+if __name__ == "__main__":
+    main()

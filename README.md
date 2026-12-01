@@ -75,3 +75,13 @@ cp -R configs/calibration/robots configs/calibration/teleoperators ~/.cache/hugg
 .venv/bin/python scripts/read_joints.py --label 자세1   # 팔로워 각도 읽기만 함 (토크 안 켬, 로봇 안 움직임)
 ```
 토크를 끈 상태에서 손으로 자세를 잡고 읽어 `configs/joint_map.yaml`의 방향과 0점을 정했다(결과는 파일 주석 참고).
+
+### 4. 정책 학습 (B-4)
+
+```bash
+.venv/bin/python scripts/train.py --cond C0 --seed 0 --timesteps 50000 --out checkpoints/_bench/C0_seed0   # 속도 측정
+.venv/bin/python scripts/train.py --cond C0 --seed 0          # 2M 스텝 (configs/train.yaml)
+.venv/bin/tensorboard --logdir runs                            # 학습 곡선, eval/c0_sim_success
+.venv/bin/python scripts/diagnose.py --ckpt checkpoints/C0/seed0 --episodes 50   # 단계별 진단
+```
+체크포인트는 `checkpoints/{C0,C1,C2}/seed{n}/`(final.zip, vecnormalize.pkl, train_meta.json)에 저장되며 git에는 올리지 않는다.

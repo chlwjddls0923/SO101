@@ -1,0 +1,31 @@
+# 4-4 정책 학습. 세 조건 모두 같은 값을 쓴다.
+total_timesteps: 2000000     # TBD [2M]
+seeds: [0, 1, 2]             # TBD [3]개
+n_envs: 8                    # SubprocVecEnv 병렬 환경 수 (M4 10코어 기준)
+device: cpu
+conditions:
+  C0: configs/dr/c0.yaml
+  C1: configs/dr/c1_guess.yaml
+  C2: configs/dr/c2_measured.yaml
+normalize_obs: true          # VecNormalize (통계는 체크포인트와 함께 저장, 실물 평가에서도 사용)
+normalize_reward: true
+checkpoint_every: 500000
+eval_every: 100000           # 이 간격마다 C0 환경 시뮬 성공률을 별도 측정해 텐서보드에 기록
+eval_episodes: 50
+ppo:
+  learning_rate: 0.0003
+  n_steps: 512
+  batch_size: 1024
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  policy_kwargs:
+    net_arch: {pi: [256, 256], vf: [256, 256]}
+    log_std_init: -0.5
+switch_rule:                 # 4-4 전환 기준
+  deadline: "2026-12-03"     # TBD [12/3]
+  min_c0_sim_success: 0.80   # TBD [80]%
