@@ -8,7 +8,8 @@
 
 동작 (속도 50%):
   홈 자세(집게 열림) -> 음성 안내 후 상자를 집게에 넣음(세워서, 무늬 면 위, 3.8 cm 폭) -> 10초 뒤 천천히 닫고 막히면 6도만 더 조임
-  9곳마다: 위 4.5 cm -> 수직 하강 -> 바닥 3 mm 위에서 집게 열기 -> 위로 -> 홈으로 물러남 -> 30프레임 검출 -> 다시 위 -> 하강 -> 집기 -> 위로
+  9곳마다: 위 4.5~6 cm -> 수직 하강(마지막 2 cm는 더 느리게) -> 바닥 3 mm 위에서 집게 열기 -> 위로 -> 홈으로 물러남 -> 30프레임 검출
+  -> (실물 기본) 홈에서 사람이 상자를 다시 집게에 넣음 / (--regrasp robot) 로봇이 다시 집음
   마지막 위치에 상자를 둔 채 홈으로 물러나 끝.
 예: python scripts/calib_place.py --dry-run           # 시뮬 + 가상 카메라
     python scripts/calib_place.py --real --speed 0.5  # 실물 (실행 전 설명/확인 필수, 학습 중이면 거부)
@@ -85,6 +86,12 @@ class Planner:
         return q
 
 
+def save_partial(rows, real):
+    """중간에 멈춰도 측정을 남긴다."""
+    name = "place_calib_partial.json" if real else "place_calib_partial_dryrun.json"
+    (PROJECT_ROOT / "results" / name).write_text(json.dumps({"rows": rows, "date": time.strftime("%Y-%m-%d %H:%M")}, indent=2, ensure_ascii=False))
+
+
 def solve_extrinsics(P_robot, uv, K, dist):
     ok, rv, tv = cv2.solvePnP(P_robot.astype(np.float64), uv.astype(np.float64), K, dist, flags=cv2.SOLVEPNP_ITERATIVE)
     T_cr = np.eye(4)
@@ -110,10 +117,16 @@ def main():
     ap.add_argument("--speed", type=float, default=0.5)
     ap.add_argument("--frames", type=int, default=30)
     ap.add_argument("--allow-load", action="store_true")
+    ap.add_argument("--regrasp", choices=["user", "robot"], default=None,
+                    help="다음 위치로 갈 때 상자를 다시 쥐는 방법. user(실물 기본): 홈에서 사람이 집게에 다시 넣음, robot(시뮬 기본): 로봇이 바닥에서 집음 "
+                         "(2026-12-02 실물에서 로봇 다시 집기 중 상자가 앞으로 넘어질 뻔함)")
     args = ap.parse_args()
     if args.real and not args.allow_load and busy_processes():
         raise SystemExit("학습/수집이 실행 중입니다. 끝난 뒤 실행하세요:\n  " + "\n  ".join(busy_processes()))
     real = args.real
+    regrasp = args.regrasp or ("user" if real else "robot")
+    if not real and regrasp == "user":
+        raise SystemExit("시뮬에서는 사람이 넣는 단계를 흉내 낼 수 없습니다. --regrasp robot으로 검증하세요")
     arm = RealArm(sim=not real, speed_scale=args.speed)
     pl = Planner(arm)
     top_h = load_yaml("configs/aruco.yaml")["topface"]["top_height_m"]
@@ -156,13 +169,19 @@ def main():
             arm.estop = es if real else None
             q_open = np.append(pl.home[:5], GRIP_OPEN)
             arm.move_to(q_open, hz=HZ)
-            if real:
-                say("상자를 세워서, 3.8센티 폭을 집게 사이에 넣고 무늬 면이 위로 오게 한 뒤 손을 떼세요. 10초 뒤 집게가 닫힙니다", real)
+
+            def user_insert(first: bool):
+                msg = ("상자를 세워서, 3.8센티 폭을 집게 사이에 넣고 무늬 면이 위로 오게 한 뒤 손을 떼세요. 10초 뒤 집게가 닫힙니다" if first
+                       else "테이블의 상자를 집어서 다시 집게에 넣고 손을 떼세요. 10초 뒤 집게가 닫힙니다")
+                say(msg, real)
                 t_end = time.time() + 10
                 while time.time() < t_end:
                     arm.command(q_open, 1 / HZ)
                     time.sleep(1 / HZ)
-                hold = arm.grip_on_object(q_open)
+                return arm.grip_on_object(q_open)
+
+            if real:
+                hold = user_insert(True)
             else:
                 # 시뮬: 첫 위치에 상자를 두고 집어서 시작
                 x, y = TARGETS[0]
@@ -185,7 +204,16 @@ def main():
                 z_hov = hov[(x, y)]
                 q = pl.q_at(x, y, z_hov, hold, q)
                 arm.move_to(q, hz=HZ)
-                q = pl.descend(x, y, z_hov, z_rel, hold, q)
+                # 마지막 하강은 더 느리게 (상자가 흔들리지 않게)
+                q = pl.q_at(x, y, z_rel + 0.02, hold, q)
+                arm.move_to(q, hz=HZ)
+                sp = arm.speed_scale
+                arm.speed_scale = sp * 0.4
+                try:
+                    q = pl.q_at(x, y, z_rel, hold, q)
+                    arm.move_to(q, hz=HZ)
+                finally:
+                    arm.speed_scale = sp
                 q_rel = arm.read_q()
                 p_rel = arm.grasp_point(q_rel)
                 arm.move_to(np.append(q[:5], GRIP_OPEN), hz=HZ)            # 놓기
@@ -218,20 +246,37 @@ def main():
                 print(f"[{i}] ({x * 100:.1f}, {y * 100:+.1f}) cm: 검출 {len(cs)}/{args.frames}, 놓은 파지점 {np.round(p_rel * 100, 2).tolist()} cm", flush=True)
                 if i == len(TARGETS) - 1:
                     break
-                # 다시 집기
-                q = pl.q_at(x, y, z_hov, GRIP_OPEN, q_rel)
+                save_partial(rows, real)
+                if regrasp == "user":
+                    hold = user_insert(False)
+                    if hold is None:
+                        raise RuntimeError(f"[{i}] 집게가 끝까지 닫혔습니다(상자 없음). 중단합니다.")
+                    q = arm.read_q()
+                    continue
+                # 다시 집기 (로봇): 처음 목표가 아니라 실제로 놓은 위치(놓을 때 측정 순기구학)로
+                rx, ry = float(p_rel[0]), float(p_rel[1])
+                z_hov = pl.hover_z(rx, ry)
+                q = pl.q_at(rx, ry, z_hov, GRIP_OPEN, q_rel)
                 arm.move_to(q, hz=HZ)
-                q = pl.descend(x, y, z_hov, pl.rest_z, GRIP_OPEN, q)
+                q = pl.descend(rx, ry, z_hov, pl.rest_z, GRIP_OPEN, q)
                 hold = arm.grip_on_object(q)
                 if hold is None:
                     raise RuntimeError(f"[{i}] 다시 집기 실패(상자 없음). 중단합니다.")
-                q = pl.descend(x, y, pl.rest_z, z_hov, hold, np.append(q[:5], hold))
+                q = pl.descend(rx, ry, pl.rest_z, z_hov, hold, np.append(q[:5], hold))
             arm.move_to(q_open, hz=HZ)
     except KeyboardInterrupt as e:
         print(f"\n[중단] {e}")
         if real:
             arm.hold()
+    except Exception as e:  # noqa: BLE001
+        print(f"\n[오류로 중단] {e}")
+        if real:
+            try:
+                arm.hold()
+            except Exception:  # noqa: BLE001
+                pass
     finally:
+        save_partial(rows, real)
         timing = arm.timing_summary()
         arm.shutdown()
         if det is not None:
