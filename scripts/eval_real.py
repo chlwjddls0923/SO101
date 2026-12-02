@@ -510,7 +510,8 @@ def main():
             elif final_xyz is None:
                 final_src = "none"
             in_zone_final = final_xyz is not None and bool(np.all(np.abs(final_xyz[:2] - goal_xy) <= tol_xy))
-            success = bool(in_zone_final and raised_ever and status not in ("estop", "safety"))
+            # 정책이 스스로 놓지 않고 시간 초과로 끝나 스크립트가 집게를 열어 놓은 경우는 성공이 아님 (2026-12-02 본 평가 1번 시행)
+            success = bool(in_zone_final and raised_ever and not still_holding and status not in ("estop", "safety"))
             ftype = None
             if not success and log["q"]:
                 obj_est = np.array(log["obj"])
@@ -523,7 +524,7 @@ def main():
                    "start_yaw_deg": float(np.degrees(start_yaw)), "place_err_x_mm": float(place_err[0]), "place_err_y_mm": float(place_err[1]),
                    "status": status, "success_auto": success, "success": success, "failure_type": ftype or "",
                    "held_ever": bool(held_ever), "raised_ever": bool(raised_ever),
-                   "final_src": final_src,
+                   "final_src": final_src, "script_release": bool(still_holding),
                    "final_x": float(final_xyz[0]) if final_xyz is not None else np.nan,
                    "final_y": float(final_xyz[1]) if final_xyz is not None else np.nan,
                    "final_err_mm": float(np.linalg.norm(final_xyz[:2] - goal_xy) * 1000) if final_xyz is not None else np.nan,
