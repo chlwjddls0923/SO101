@@ -64,26 +64,45 @@ def say(msg, real):
 
 
 class CamWorker:
-    """카메라 읽기 + 검출을 별도 스레드에서 계속 돌려 제어 루프(30 Hz)를 막지 않는다."""
+    """카메라 읽기와 검출을 각각 별도 스레드로 돌려 제어 루프(30 Hz)를 막지 않는다.
+    2026-12-02: 읽기와 검출이 한 스레드였을 때 검출이 느리면(놓친 뒤 전체 탐색 1.6~2.7 s) 카메라 버퍼에 옛 프레임이 쌓여
+    배치 화면이 실제보다 4~5 s 늦었다 -> 읽기 스레드는 항상 최신 프레임만 보관, 검출 스레드는 그 최신 프레임을 처리."""
 
     def __init__(self, det):
         self.det = det
         self.lock = threading.Lock()
         self.gp, self.holding = None, False
         self.latest, self.frame, self.n = None, None, 0
+        self.live, self.live_t, self.live_k = None, 0.0, 0
         self.run = True
+        threading.Thread(target=self._grab_loop, daemon=True).start()
         threading.Thread(target=self._loop, daemon=True).start()
 
-    def _loop(self):
+    def _grab_loop(self):
         while self.run:
             img = self.det.grab()
             if img is None:
                 continue
             with self.lock:
-                gp, holding = self.gp, self.holding
+                self.live, self.live_t, self.live_k = img, time.time(), self.live_k + 1
+
+    def _loop(self):
+        done_k = 0
+        while self.run:
+            with self.lock:
+                img, k, gp, holding = self.live, self.live_k, self.gp, self.holding
+            if img is None or k == done_k:
+                time.sleep(0.003)
+                continue
+            done_k = k
             d = self.det.detect(img, grasp_point=gp, gripper_closed=holding)
             with self.lock:
                 self.latest, self.frame, self.n = d, img, self.n + 1
+
+    def live_frame(self):
+        """화면 표시용 최신 프레임 (검출과 무관하게 실시간)."""
+        with self.lock:
+            return self.live
 
     def set_state(self, gp, holding):
         with self.lock:
@@ -354,7 +373,8 @@ def main():
                 win = "eval_real: place the box (space: start, q: quit)"
                 key = -1
                 while True:
-                    d, frame, _ = cam.get()
+                    d, _, _ = cam.get()
+                    frame = cam.live_frame()   # 화면은 실시간 프레임, 윤곽은 마지막 검출
                     if frame is None:
                         time.sleep(0.02)
                         continue
