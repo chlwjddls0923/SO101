@@ -22,10 +22,10 @@ from eval_real import pick_seed
 CONDS = ["C0raw", "C0sysid", "C1", "C2"]
 
 
-def real_counts():
+def real_counts(csv="results/real_eval/trials.csv"):
     task = load_yaml("configs/task.yaml")
     goal, tol = np.array(task["goal"]["pos"], float), task["success"]["tol_xy"]
-    d = pd.read_csv(PROJECT_ROOT / "results/real_eval/trials.csv")
+    d = pd.read_csv(PROJECT_ROOT / csv)
     d = d[d.status != "estop"]
     out = {c: {"n": 0, "human": 0, "r21": 0, "r25": 0} for c in CONDS}
     for _, r in d.iterrows():
@@ -41,7 +41,12 @@ def real_counts():
 
 
 def main():
-    rc = real_counts()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--csv", default="results/real_eval/trials.csv")
+    ap.add_argument("--out", default="results/real_eval/success_rule_sensitivity.md")
+    a = ap.parse_args()
+    rc = real_counts(a.csv)
     s = pd.concat([pd.read_csv(f) for f in sorted((PROJECT_ROOT / "results").glob("sim_release_rule_*.csv"))])
     L = ["# 성공 판정 기준 민감도 (2026-12-02)", "",
          "주 기준 = 놓기 각도 21도 (docs/success_rule.md, 짝수 40시행 결과를 본 뒤 정한 기준). 실물 사람 판정 = 정책이 스스로 놓고 상자가 목표 안인지 눈으로 확인.",
@@ -57,7 +62,7 @@ def main():
         n = max(o["n"], 1)
         L.append(f"| {c} ({seed}) | {o['human']}/{o['n']} | {o['r21']}/{o['n']} | {o['r25']}/{o['n']} | {cell('native')} | {cell('rule21')} | {cell('rule25')} | "
                  f"{dep['rule21_rate'] - o['r21'] / n:+.2f} |")
-    (PROJECT_ROOT / "results/real_eval/success_rule_sensitivity.md").write_text("\n".join(L) + "\n")
+    (PROJECT_ROOT / a.out).write_text("\n".join(L) + "\n")
     print("\n".join(L))
 
 

@@ -3,7 +3,7 @@
       파지점이 목표 구역(x, y 각 +-2 cm) 안이고 (놓은 시점 = 집게가 25도 이상 열린 첫 시점), 상자가 실제로 구역 안에 놓였으면(사람 확인) 성공. 그 뒤 동작(재파지, 안전 정지)은 무시.
       정책이 시간 초과까지 놓지 않으면(스크립트가 놓음) 실패(other).
 예: python scripts/rejudge_real.py [--csv results/real_eval/trials.csv]
-출력: 표 (기존 판정과 다른 시행 표시), results/real_eval/rejudge.csv
+출력: 표 (기존 판정과 다른 시행 표시), results/real_eval/rejudge{tag}.csv (csv 이름의 trials -> rejudge)
 """
 from __future__ import annotations
 
@@ -72,7 +72,9 @@ def main():
                      "release_height_mm": None if p is None else round(float(p[2]) * 1000, 1),
                      "script_release": script, "changed": rule != bool(r.success), "log": r.log})
     o = pd.DataFrame(rows)
-    o.to_csv(PROJECT_ROOT / "results/real_eval/rejudge.csv", index=False)
+    out = Path(a.csv).name.replace("trials", "rejudge")
+    o.to_csv(PROJECT_ROOT / "results/real_eval" / out, index=False)
+    print("->", out)
     print(o.drop(columns=["log"]).to_string())
     print("\n바뀐 시행:", int(o.changed.sum()))
     print(o.groupby("cond").agg(old=("old_success", "sum"), rule=("rule_success", "sum"), n=("rule_success", "size")))

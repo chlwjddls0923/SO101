@@ -149,7 +149,10 @@ def main():
         return
     d = pd.read_csv(real_path)
     if args.rule == "rule21":
-        rj = pd.read_csv(PROJECT_ROOT / "results/real_eval/rejudge.csv")[["log", "rule_success", "rule_failure_type"]]
+        rj_path = real_path.with_name(real_path.name.replace("trials", "rejudge"))
+        if not rj_path.exists():
+            raise SystemExit(f"{rj_path.name} 없음: 먼저 python scripts/rejudge_real.py --csv {args.csv}")
+        rj = pd.read_csv(rj_path)[["log", "rule_success", "rule_failure_type"]]
         d = d.merge(rj, on="log", how="left")
         d["success_human"] = d["success"]
         d["success"] = d["rule_success"].astype(bool)
