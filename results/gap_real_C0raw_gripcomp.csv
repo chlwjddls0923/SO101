@@ -1,0 +1,11 @@
+cond,seed,variant,n,rule21_rate,native_rate
+BCcond3_C0raw,seed0,gripcomp,60,0.9,0.9
+BCcond3_C0raw,seed1,gripcomp,60,0.9,0.9
+BCcond3_C0raw,seed2,gripcomp,60,1.0,1.0
+BCcond3_C0raw,seed3,gripcomp,60,0.9,0.9
+BCcond3_C0raw,seed4,gripcomp,60,0.85,0.85
+BCcond3_C0raw,seed5,gripcomp,60,0.95,0.95
+BCcond3_C0raw,seed6,gripcomp,60,0.95,0.95
+BCcond3_C0raw,seed7,gripcomp,60,1.0,1.0
+BCcond3_C0raw,seed8,gripcomp,60,0.95,0.95
+BCcond3_C0raw,seed9,gripcomp,60,1.0,1.0
