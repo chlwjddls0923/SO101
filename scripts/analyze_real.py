@@ -158,12 +158,23 @@ def main():
         lo, hi = wilson(k, n)
         stats[c] = (k, n, lo, hi)
         L.append(f"| {c} | {k}/{n} | {k / n:.2f} | [{lo:.2f}, {hi:.2f}] | {g.time_s.mean():.1f} |")
-    L += ["", "## 조건 쌍 비교 (Fisher 정확 검정, 양측)", "", "| 비교 | 성공률 차이 | p |", "|---|---|---|"]
-    for a, b in itertools.combinations(conds, 2):
+    L += ["", "## 조건 쌍 비교 (Fisher 정확 검정, 양측, Holm 보정)", "", "| 비교 | 성공률 차이 | p | Holm 보정 p |", "|---|---|---|---|"]
+    pairs = list(itertools.combinations(conds, 2))
+    ps = []
+    for a, b in pairs:
         (ka, na, _, _), (kb, nb, _, _) = stats[a], stats[b]
-        p = fisher_exact([[ka, na - ka], [kb, nb - kb]])[1]
-        L.append(f"| {a} vs {b} | {kb / nb - ka / na:+.2f} | {p:.3f}{' *' if p < 0.05 else ''} |")
-    L += ["", "검정이 여러 개라 p < 0.05 하나만으로 결론 내리지 않는다 (비교 수 " + str(len(conds) * (len(conds) - 1) // 2) + "개).", "",
+        ps.append(fisher_exact([[ka, na - ka], [kb, nb - kb]])[1])
+    m = len(ps)
+    order = np.argsort(ps)
+    holm = np.empty(m)
+    run = 0.0
+    for rank, i in enumerate(order):          # Holm: 작은 p부터 (m - rank)배, 단조 증가로 맞춤, 1로 자름
+        run = max(run, min(1.0, (m - rank) * ps[i]))
+        holm[i] = run
+    for (a, b), p, ph in zip(pairs, ps, holm):
+        (ka, na, _, _), (kb, nb, _, _) = stats[a], stats[b]
+        L.append(f"| {a} vs {b} | {kb / nb - ka / na:+.2f} | {p:.3f} | {ph:.3f}{' *' if ph < 0.05 else ''} |")
+    L += ["", f"비교 {m}개에 Holm 보정 적용 (* = 보정 p < 0.05).", "",
           "## 실패 유형 (실패한 시행 수)", "", "| 조건 | " + " | ".join(FTYPES) + " | 안전 검사 중단 |", "|---|" + "---|" * (len(FTYPES) + 1)]
     for c in conds:
         g = d[(d.cond == c) & (~d.success)]

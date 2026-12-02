@@ -403,7 +403,7 @@ def main():
             safe_move(q_home, settle=0.3)   # 정책은 홈에서 시작 (시뮬 학습과 같음). 시작 검출값은 마지막 값으로 유지
             place_err = (start_xyz[:2] - [x, y]) * 1000
             # ---------- 정책 실행 ----------
-            log = {k: [] for k in ["t", "q", "target", "action", "obj", "source", "gp", "loop_ms", "grip_raw"]}
+            log = {k: [] for k in ["t", "q", "target", "action", "obj", "source", "gp", "loop_ms", "grip_raw", "src_raw", "det_age"]}
             target = arm.read_q()
             arm.last_cmd = target.copy()
             arm.new_segment()
@@ -431,6 +431,8 @@ def main():
                     d, _, _ = cam.get()
                     obj = d.xyz if d is not None and d.xyz is not None else start_xyz
                     src = d.source if d is not None else "none"
+                    src_raw = src                                                    # 검출 스레드가 낸 그대로 (진단 기록용)
+                    det_age = (time.time() - d.t) if (real and d is not None) else 0.0   # 검출 나이 (s)
                     # 검출 스레드가 새 값을 못 냈으면(상자가 가려지면 전체 탐색에 프레임당 ~2.7 s) 오래된 'camera' 값을 '마지막 값'으로 본다.
                     # 시뮬 규칙(가림 -> 마지막 값)과 같게. 2026-12-02 첫 실물 시험: 이 처리 없이 들어 올리는 동안 관측이 테이블 위
                     # 옛 검출값(camera)에 멈춰 있어, 정책이 놓친 줄 알고 집게를 열었다 (2/2 낙하).
@@ -457,7 +459,7 @@ def main():
                     held_ever |= holding
                     if holding and gp[2] - rest_z >= lift_req:
                         raised_ever = True
-                    for k, v in zip(log, [time.perf_counter() - t_ep, q, target.copy(), a, np.array(obj), src, gp, 0.0, g_raw]):
+                    for k, v in zip(log, [time.perf_counter() - t_ep, q, target.copy(), a, np.array(obj), src, gp, 0.0, g_raw, src_raw, det_age]):
                         log[k].append(v)
                     # 종료 조건
                     in_zone = bool(np.all(np.abs(np.array(obj)[:2] - goal_xy) <= tol_xy))
