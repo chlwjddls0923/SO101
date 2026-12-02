@@ -1,11 +1,13 @@
 # 집게 읽음값 보정: [실물 deg, 시뮬 deg] 구간 선형 (scripts/build_gripper_map.py로 생성, 직접 고치지 말 것)
 # 순서: 빈 집게 닫기, 상자 쥐기, 자유 구간 시작(같음), 완전히 열기. 출처 results/gripper_states_{real,sim}.json
-# 상자 쥐기 실물 값 출처: results/gripper_states_real.json c_box (막힌 각도 - 6도 고정)
+# 상자 쥐기 실물 값 출처: v2: 첫 접촉 각도 10.1도(measure_gripper 막힌 각도 평균) -> 시뮬 쥔 각도 17.1. 실물 4~10.1도(더 조임)는 16.9~17.1로 포화
 # 모든 조건에 같게 적용 (실물 관측에만, 명령은 그대로). 이유: envs/gripper_map.py
 knots_deg:
 - - -9.12
   - -9.88
-- - 10.01
+- - 4.0
+  - 16.9
+- - 10.1
   - 17.1
 - - 25.0
   - 25.0

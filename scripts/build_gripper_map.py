@@ -41,6 +41,12 @@ def main():
             vals += list(np.rad2deg(z["grip_raw"][z["source"] == "fk_hold"]))
         knots[1][0] = round(float(np.median(vals)), 2)
         src_c = f"실물 시행 {a.box_from_trials}의 쥐고 있음 구간 grip_raw 중앙값 (정책이 끝까지 조임, {len(vals)}스텝)"
+    if a.contact:
+        real_all = json.loads((PROJECT_ROOT / "results/gripper_states_real.json").read_text())
+        contact = float(np.mean([x["blocked_deg"] for x in real_all["c_box"]]))
+        held = s["c_box"]["meas_mean_deg"]
+        knots = [knots[0], [4.0, round(held - 0.2, 2)], [round(contact, 2), round(held, 2)]]
+        src_c = f"v2: 첫 접촉 각도 {contact:.1f}도(measure_gripper 막힌 각도 평균) -> 시뮬 쥔 각도 {held:.1f}. 실물 4~{contact:.1f}도(더 조임)는 {held - 0.2:.1f}~{held:.1f}로 포화"
     knots += [[FREE_DEG, FREE_DEG], [round(r["a_open"]["meas_mean_deg"], 2), round(s["a_open"]["meas_mean_deg"], 2)]]
     head = ("# 집게 읽음값 보정: [실물 deg, 시뮬 deg] 구간 선형 (scripts/build_gripper_map.py로 생성, 직접 고치지 말 것)\n"
             "# 순서: 빈 집게 닫기, 상자 쥐기, 자유 구간 시작(같음), 완전히 열기. 출처 results/gripper_states_{real,sim}.json\n"
