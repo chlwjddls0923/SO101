@@ -9,7 +9,8 @@
 - joint_offset : 관절별 정규분포, 평균 0, 표준편차 = sqrt(max(실물 반복 표준편차^2 - 정합 시뮬 반복 표준편차^2, 0))
                  (정합 시뮬이 마찰로 이미 만드는 방향 의존 오차는 빼고 나머지만)
 - kp_scale: 정합 실측 범위 (빈손 x0.03 ~ 상자 쥠 x0.02 -> 기본값 대비 x0.67~1.0)
-- 측정하지 않은 파라미터(물체 마찰 배율, 지연)는 C1과 같게 둔다 -> C1과 C2는 측정한 항목만 다르다.
+- control_delay: 정합 맞춤 측정(0~33 ms 구분 안 됨, results/alignment.md) -> 균등 0~33 ms (임시 C2와 같음)
+- 측정하지 않은 파라미터(물체 마찰 배율)는 C1과 같게 둔다 -> C1과 C2는 측정한 항목만 다르다.
 예: python scripts/build_c2.py
 """
 from __future__ import annotations
@@ -60,7 +61,8 @@ def main():
         "object_pos_error": normal_axes([0, 0], det["placement_err_std_mm"][:2], "mm"),
         "joint_offset": normal_axes([0] * 6, resid, "deg"),
         "friction_scale": c1["friction_scale"],
-        "control_delay": c1["control_delay"],
+        # 지연: 정합 맞춤에서 kp x0.03일 때 0~33 ms가 구분되지 않음 (results/alignment.md 최종 맞춤). 임시 C2와 같은 측정값
+        "control_delay": {"type": "uniform", "low": 0.0, "high": 33.0, "unit": "ms"},
         # kp: 정합 실측에서 빈손 x0.03, 상자 쥠 x0.02가 맞음 (results/alignment.md 보완) -> 정합 값 기준 x0.67~1.0
         "kp_scale": {"type": "uniform", "low": 0.67, "high": 1.0, "unit": "scale"},
     }
@@ -70,7 +72,7 @@ def main():
               "#   한계: 외부 보정이 순기구학 기준이라 관절 오프셋 오차가 카메라 편향에 섞이고, 편향의 평균은 알 수 없다(보정에서 0으로 맞춰짐)\n"
               "# obs_noise: 위치별 프레임 간 흩어짐(풀링). object_pos_error: 배치 화면 보고 놓은 사람 배치 오차(검출 기준)\n"
               f"# joint_offset 표준편차 = 실물 반복 {np.round(real_std, 3).tolist()} 에서 정합 시뮬 {np.round(sim_std, 3).tolist()} 를 뺀 나머지\n"
-              "# kp_scale은 정합 실측(빈손~상자) 범위, friction_scale과 control_delay는 측정하지 않아 C1과 같다\n")
+              "# kp_scale은 정합 실측(빈손~상자) 범위, control_delay는 정합 맞춤 측정 0~33 ms (임시 C2와 같음), friction_scale은 측정하지 않아 C1과 같다\n")
     out = PROJECT_ROOT / "configs/dr/c2_measured.yaml"
     out.write_text(header + yaml.safe_dump({"name": "C2", "params": params}, sort_keys=False, allow_unicode=True))
     print(out.read_text())

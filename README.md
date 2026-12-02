@@ -181,6 +181,8 @@ bash scripts/run_cond_bc.sh "C0raw C0sysid C1" 2900          # 위 과정 전체
 .venv/bin/python scripts/build_c2_provisional.py                  # (측정 전) 임시 C2 -> configs/dr/c2_provisional.yaml, 출처/재학습 기준: docs/c2_provisional.md
 bash scripts/overnight_v3.sh C2prov                               # (측정 전) 임시 C2 v3 학습 (시드 10개) -> checkpoints/BCcond3_C2prov
 .venv/bin/python scripts/build_c2.py                              # -> configs/dr/c2_measured.yaml
+.venv/bin/python scripts/diag_kp_samples.py --cond C2prov         # kp DR 진단 (시연/검증 롤아웃에 실제 쓰인 kp, 게인 이중 곱 확인) -> results/diag_kp/ (--summarize)
+# C2 재학습 판단: docs/c2_provisional.md 성능 기준 -> results/c2_retrain_check.md. DGX에서는 overnight_v3.sh와 같은 명령을 시드 병렬로 실행
 bash scripts/run_cond_bc.sh "C2" 2900                             # C2 조건별 BC v2 (시드 10개)
 bash scripts/overnight_v3.sh C2                                   # 또는 C2 v3 (실물 관측 방식 학습, 실물 평가를 v3로 할 때)
 ```

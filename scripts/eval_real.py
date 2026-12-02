@@ -39,6 +39,7 @@ from envs.scripted import IKSolver
 from envs.so101_pick_place import SO101PickPlaceEnv
 
 HZ = 30.0
+STALE_S = 0.15   # 이보다 오래된 카메라 검출은 "마지막 값"으로 (필터 지연 66 ms + 프레임 33 ms + 검출 ~30 ms 여유)
 CONDS = ["C0raw", "C0sysid", "C1", "C2"]
 OUT_CSV = PROJECT_ROOT / "results/real_eval/trials.csv"
 OUT_NPZ = PROJECT_ROOT / "data/real_eval"
@@ -375,6 +376,7 @@ def main():
             arm.last_cmd = target.copy()
             arm.new_segment()
             held_ever = raised_ever = False
+            prev_obj = np.asarray(start_xyz, float).copy()
             released_at, status, note = None, "timeout", ""
             estop_cm = EStop() if interactive else None
             try:
@@ -394,6 +396,16 @@ def main():
                     d, _, _ = cam.get()
                     obj = d.xyz if d is not None and d.xyz is not None else start_xyz
                     src = d.source if d is not None else "none"
+                    # 검출 스레드가 새 값을 못 냈으면(상자가 가려지면 전체 탐색에 프레임당 ~2.7 s) 오래된 'camera' 값을 '마지막 값'으로 본다.
+                    # 시뮬 규칙(가림 -> 마지막 값)과 같게. 2026-12-02 첫 실물 시험: 이 처리 없이 들어 올리는 동안 관측이 테이블 위
+                    # 옛 검출값(camera)에 멈춰 있어, 정책이 놓친 줄 알고 집게를 열었다 (2/2 낙하).
+                    if real and src == "camera" and time.time() - d.t > STALE_S:
+                        src = "last"
+                    # 쥔 뒤 파지점 (시뮬 RealObsEnv와 같은 규칙: 쥐고 있고 직전 관측이 파지점 3 cm 안이면 파지점).
+                    # 검출 스레드가 늦어도 제어 루프에서 바로 적용한다.
+                    if holding and np.linalg.norm(np.asarray(prev_obj) - gp) < 0.03:
+                        obj, src = gp.copy(), "fk_hold"
+                    prev_obj = np.asarray(obj, float).copy()
                     obs = env0.build_obs(q, obj, goal_pos, closed_max, open_min)
                     a = np.clip(pol(obs), -1, 1)
                     target = np.clip(target + a * max_delta, arm.q_lo, arm.q_hi)
