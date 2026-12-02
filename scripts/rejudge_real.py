@@ -19,7 +19,7 @@ import pandas as pd
 from envs.common import PROJECT_ROOT, load_yaml
 
 
-RELEASE_DEG = 25.0   # 집게(시뮬 기준 보정값)가 이 각도 이상 열리면 상자에서 떨어진 것 (상자를 쥔 각도 17.1도 + 여유, configs/gripper_map.yaml 자유 구간 시작)
+RELEASE_DEG = 21.0   # 놓기 각도 (docs/success_rule.md): 상자를 쥔 각도 17.1도 + 4도 (실물 집게 눌림 폭 약 3도보다 큼). 2026-12-02 사용자 결정
 
 
 def release_event(z, goal, tol):
