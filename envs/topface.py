@@ -73,6 +73,7 @@ class TopFaceDetector:
         self.n_ref = len(self.kp_ref)
         self.patch_size = r0["size"]
         self.last_corners = None
+        self.hint_px = None   # 상자가 있을 것으로 예상하는 화면 위치(px). 추적이 끊겼을 때 전체 탐색 전에 이 근처를 먼저 본다
         self.last_ref = 0
         # 다시 찾기 범위: 기준들이 있는 영역(작업 공간) +- 상자 2.5개. 화면 전체를 뒤지면 프레임당 ~2 s
         allc = np.vstack([r["corners"] for r in self.refs])
@@ -117,6 +118,16 @@ class TopFaceDetector:
             if res.corners_px is not None:
                 return self._accept(res)
             best = res
+        if self.hint_px is not None:
+            # 예상 위치 근처 먼저 (2026-12-02: 배치 화면/최종 검출에서 전체 탐색이 프레임당 1.6~2.7 s라 놓치면 다시 잡기 어려움)
+            c = np.asarray(self.hint_px, float)
+            r = 2.0 * self.patch_size
+            res = self._detect_roi(gray, int(max(c[0] - r, 0)), int(max(c[1] - r, 0)), int(min(c[0] + r, W_)), int(min(c[1] + r, H_)))
+            if res.corners_px is not None:
+                c = res.corners_px.mean(0)
+                r = 1.5 * self.patch_size
+                res2 = self._detect_roi(gray, int(max(c[0] - r, 0)), int(max(c[1] - r, 0)), int(min(c[0] + r, W_)), int(min(c[1] + r, H_)))
+                return self._accept(res2 if res2.corners_px is not None else res)
         t = int(3 * self.patch_size)          # 조각 한 변 (상자 윗면의 약 3배)
         step = t // 2
         found = None

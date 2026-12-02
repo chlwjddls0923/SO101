@@ -350,6 +350,7 @@ def main():
                 say("팔이 옆으로 움직입니다", real)
                 safe_move(aside(y), settle=0.3)
                 cam.reset()
+                det.tf.hint_px = ov.project(ov.box_top(x, y, ov.target_yaw(x, y))).mean(0)   # 배치 목표 근처부터 찾기
                 win = "eval_real: place the box (space: start, q: quit)"
                 key = -1
                 while True:
@@ -499,6 +500,9 @@ def main():
                 pass
             safe_move(q_home, settle=0.2)
             safe_move(aside(goal_xy[1]), settle=0.5)   # 목표(y +16 cm) 반대쪽으로 비킴 (집게 y -22 cm)
+            if real:
+                gx, gy = goal_xy
+                det.tf.hint_px = ov.project(ov.box_top(gx, gy, 0.0)).mean(0)   # 최종 검출: 목표 구역 근처부터 찾기
             final_xyz, _ = cam.fresh()
             # ---------- 판정 ----------
             q_end = np.array(log["q"][-1]) if log["q"] else q_now
