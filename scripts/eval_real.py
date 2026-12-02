@@ -112,17 +112,20 @@ class CamWorker:
         with self.lock:
             return self.latest, self.frame, self.n
 
-    def reset(self):
+    def reset(self, keep_track: bool = False):
         with self.lock:
             self.det.last, self.det.hist = None, []
-            self.det.tf.last_corners = None
+            if not keep_track:
+                self.det.tf.last_corners = None
             self.latest, self.gp, self.holding = None, None, False
 
     def fresh(self, n=15, timeout=12.0):
         """새 검출 n개(카메라로 직접 본 것만)의 중앙값. 못 보면 None.
         timeout 4 -> 12 s (2026-12-02 세 번째 실물 시험): 추적이 끊긴 뒤 첫 검출은 전체 탐색이라 상자가 보여도 ~1.6 s,
-        직전 프레임이 상자 없는 전체 탐색(~2.7 s) 중이면 합쳐서 4 s를 넘어 시작/최종 검출이 실패했다."""
-        self.reset()
+        직전 프레임이 상자 없는 전체 탐색(~2.7 s) 중이면 합쳐서 4 s를 넘어 시작/최종 검출이 실패했다.
+        추적(직전 꼭짓점)은 지우지 않는다: 배치 화면에서 방금 잡은 상자를 그대로 이어서 추적 (저녁 조명에서 위치 8 시작 검출 2회 연속 실패,
+        다시 찾기를 처음부터 하면 잘 안 잡힘). 새 프레임의 검출만 모으는 것은 같다. 상자가 움직였으면 추적이 실패하고 예상 위치/전체 탐색으로."""
+        self.reset(keep_track=True)
         xs, ys, t0, last_n = [], [], time.time(), -1
         while len(xs) < n and time.time() - t0 < timeout:
             d, _, k = self.get()
