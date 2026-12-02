@@ -200,6 +200,9 @@ bash scripts/overnight_v3.sh                                                   #
 .venv/bin/python scripts/eval_real.py --dry-run --rehearse --policy-prefix BCcond3 --conds C0raw C0sysid C1 C2prov --positions 7 13 \
     --tag _rehearsal --inject-estop 2 120 --answers "" "" r "f grasp" s   # 리허설: 터미널 확인/라벨 수정/비상정지 경로 (가짜 카메라 = 실물 관측 규칙)
 .venv/bin/python scripts/eval_real.py --real --conds C0sysid --positions 7 12  # 첫 실물 시험 (실행 전 설명/확인)
+.venv/bin/python scripts/build_gripper_map.py --contact                            # 집게 보정표 v2 (접촉 포화) -> configs/gripper_map_v2.yaml. 12/2 본 평가는 v1(gripper_map.yaml)
+.venv/bin/python scripts/eval_real.py --real --policy-prefix BCcond3 --conds C0raw C0sysid C1 C2 --grip-map configs/gripper_map_v2.yaml --tag _v2  # v2 보정표 재평가
+.venv/bin/python scripts/rejudge_real.py --csv results/real_eval/trials.csv      # 21도 규칙 재판정 -> rejudge.csv (analyze_real.py가 사용)
 .venv/bin/python scripts/eval_real.py --real                                   # 본 평가 (v3 정책: --policy-prefix BCcond3)
 # 본 평가 (4조건 x 20곳, 이어하기 가능) -> results/real_eval/trials.csv
 .venv/bin/python scripts/analyze_real.py                                       # Wilson CI, Fisher 검정, 실패 유형 -> results/real_eval/summary.md/.png
