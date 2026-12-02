@@ -119,23 +119,62 @@ class CamWorker:
 
 
 class SimCam:
-    """--dry-run: 시뮬 상태를 검출값으로 (절차 검증용)."""
+    """--dry-run 가짜 카메라. 실물 검출 경로와 같은 규칙으로 시뮬 상태를 검출값으로 바꾼다
+    (scripts/eval_obs_pipeline.py RealObsEnv와 같은 규칙):
+      - 쥐고 있고 마지막 값이 파지점과 3 cm 안이면 파지점(source fk_hold)
+      - 외부 보정 카메라 위치에서 윗면이 로봇에 가리면 마지막 값(source last)
+      - 아니면 실제 위치 + 흔들림(0.3 mm)을 2프레임(66 ms) 늦게(source camera)
+    """
+    DELAY = 2
+    NOISE_M = 0.0003
 
     def __init__(self, arm):
+        import yaml
+        from envs.so101_pick_place import cube_half_extents
         self.arm = arm
+        ex = yaml.safe_load((PROJECT_ROOT / "configs/camera/extrinsics.yaml").read_text())
+        self.cam_pos = np.array(ex["T_robot_cam"], float)[:3, 3]
+        self.half = cube_half_extents(arm.env.task["cube"])
+        self.rng = np.random.default_rng(0)
+        self.stats = {"camera": 0, "last": 0, "fk_hold": 0}
+        self.reset()
 
     def set_state(self, gp, holding):
-        pass
+        self.gp, self.holding = gp, holding
 
     def reset(self):
-        pass
+        self.queue, self.shown, self.gp, self.holding = [], None, None, False
+
+    def _occluded(self) -> bool:
+        from eval_obs_pipeline import RealObsEnv
+        e = self.arm.env
+        e.cam_pos, e.half = self.cam_pos, self.half          # RealObsEnv._occluded가 쓰는 속성
+        return RealObsEnv._occluded(e)
 
     def get(self):
         from envs.perception import Detection
-        return Detection(self.arm.env.obj_pos(), 0.0, "camera", time.time()), None, 0
+        raw = self.arm.env.obj_pos() + np.r_[self.rng.normal(0, self.NOISE_M, 2), 0.0]
+        if self.shown is None:
+            self.shown, src = raw, "camera"
+        elif self.holding and self.gp is not None and np.linalg.norm(self.shown - self.gp) < 0.03:
+            self.shown, src = np.array(self.gp, float), "fk_hold"
+            self.queue.clear()
+        elif self._occluded():
+            src = "last"
+        else:
+            self.queue.append(raw)
+            if len(self.queue) > self.DELAY:
+                self.shown = self.queue.pop(0)
+            src = "camera"
+        self.stats[src] += 1
+        return Detection(self.shown.copy(), 0.0, src, time.time()), None, 0
 
     def fresh(self, n=15, timeout=4.0):
-        return self.arm.env.obj_pos(), 0.0
+        """정지한 상자 검출 (팔이 비켜 있을 때). 가림 검사는 하지 않는다: 같은 비킨 자세에서 실물 보정 run2는 9곳 모두 검출됐지만
+        시뮬 가림 모델은 x 16 cm 줄을 가렸다고 판정한다 (외부 보정이 테이블 높이 점으로만 맞춰져 로봇 몸체 근처 광선이 부정확,
+        docs/limitations.md). 실물 근거가 있는 쪽을 따른다."""
+        self.reset()
+        return self.arm.env.obj_pos() + np.r_[self.rng.normal(0, self.NOISE_M, 2), 0.0], 0.0
 
     def close(self):
         pass
@@ -154,8 +193,26 @@ def main():
     ap.add_argument("--allow-load", action="store_true")
     ap.add_argument("--policy-prefix", default="BCcond", help="BCcond(v2) 또는 BCcond3(v3, 실물 관측 방식으로 학습)")
     ap.add_argument("--tag", default="", help="출력 파일 접미사 (시험용: _test)")
+    ap.add_argument("--rehearse", action="store_true", help="--dry-run에서 실물과 같은 터미널 확인/라벨 수정/비상정지 경로를 켬")
+    ap.add_argument("--answers", nargs="*", default=None, help="리허설 자동 응답(터미널 입력 대신 차례로 사용). 예: \"\" s \"f grasp\" r")
+    ap.add_argument("--inject-estop", nargs=2, type=int, default=None, metavar=("TRIAL", "STEP"),
+                    help="리허설: TRIAL번째 시행(1부터)의 STEP 스텝에서 비상정지 키를 누른 것처럼 함")
     args = ap.parse_args()
     real = args.real
+    if args.rehearse and real:
+        raise SystemExit("--rehearse는 --dry-run에서만 씁니다")
+    interactive = real or args.rehearse
+    answers = list(args.answers) if args.answers is not None else None
+
+    def ask(prompt):
+        """터미널 입력. 리허설 자동 응답이 있으면 그것을 쓰고 화면에 보여 준다."""
+        if answers is not None:
+            a = answers.pop(0) if answers else ""
+            print(prompt + a + "   (자동 응답)", flush=True)
+            return a
+        if sys.stdin.isatty():
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+        return input(prompt)
     if real and not args.allow_load and busy_processes():
         raise SystemExit("학습/수집이 실행 중입니다. 끝난 뒤 실행하세요:\n  " + "\n  ".join(busy_processes()))
     out_csv = OUT_CSV.with_name(f"trials{args.tag}{'' if real else '_dryrun'}.csv")
@@ -168,6 +225,7 @@ def main():
     max_delta = env0.max_delta.copy()
     closed_max, open_min = task["failure"]["gripper_closed_max"], task["success"]["gripper_open_min"]
     tol_xy, lift_req = task["success"]["tol_xy"], task["success"]["require_lift_m"]
+    max_h_rest = task["success"]["max_height_above_rest"]
     max_steps = env0.max_steps
     home = np.array(task["control"]["home_qpos"], float)
     positions = {p["id"]: (p["x"], p["y"]) for p in load_yaml("configs/eval_positions.yaml")["positions"]}
@@ -211,6 +269,66 @@ def main():
     if not real:
         cam = SimCam(arm)
     q_home = home.copy()
+
+    def safe_move(q_goal, settle=0.2):
+        """관절 공간 직선 이동이 작업 반경/높이 검사에 걸리면(경로 중간에 팔이 뻗음) 관절을 하나씩 옮긴다:
+        어깨 들기 -> 팔꿈치 -> 손목 -> 팬 -> 손목 회전 (어깨를 먼저 뒤로 들면 반경이 줄어듦).
+        그래도 안 되면 예외 (그 자리에서 멈춤). 리허설에서 정책이 팔을 뻗은 채(반경 343 mm) 끝나 홈 복귀가 막힌 것 대응 (2026-12-02)."""
+        q_goal = np.clip(q_goal, arm.q_lo, arm.q_hi)
+        try:
+            return arm.move_to(q_goal, hz=HZ, settle=settle)
+        except RuntimeError as ex:
+            arm.hold()
+            q0 = arm.last_cmd = np.clip(arm.read_q(), arm.q_lo, arm.q_hi)
+            p0 = arm.grasp_point(q0)
+            print(f"  [복귀] 관절 직선 이동 불가({ex}). 현재 관절 {np.rad2deg(q0).round(0).tolist()} deg, "
+                  f"파지점 {(p0 * 1000).round(0).tolist()} mm -> 관절을 하나씩 이동 (어깨, 팔꿈치, 손목, 팬, 회전)", flush=True)
+        q = q0.copy()
+        order = plan_jointwise(q, q_goal)
+        if order is None:
+            raise RuntimeError("홈으로 돌아갈 안전한 관절 순서를 찾지 못함 -> 그 자리에서 멈춤 (팔을 받치고 종료하세요)")
+        print(f"  [복귀] 관절 순서 {[arm_names[j] for j in order]}", flush=True)
+        for j in order:
+            q = q.copy()
+            q[j] = q_goal[j]
+            arm.move_to(q, hz=HZ, settle=0.0)
+        return arm.move_to(q_goal, hz=HZ, settle=settle)
+
+    arm_names = ["pan", "lift", "elbow", "wrist", "roll"]
+
+    def plan_jointwise(q0, q_goal):
+        """관절을 하나씩 옮기는 순서 중 모든 중간 명령이 arm.check(반경/높이/관절 범위)를 통과하는 첫 순서 (순기구학만, 구동 없음)."""
+        import itertools
+        step = arm.max_step(1 / HZ)
+
+        def ok(a, b):
+            ref = a.copy()
+            while np.max(np.abs(b - ref)) > 1e-9:
+                q = ref + np.clip(b - ref, -step, step)
+                if arm.check(q, ref):
+                    return False
+                ref = q
+            return True
+
+        for order in itertools.permutations([1, 2, 3, 0, 4]):
+            q, good = q0.copy(), True
+            for j in order:
+                t = q.copy()
+                t[j] = q_goal[j]
+                if not ok(q, t):
+                    good = False
+                    break
+                q = t
+            if good and ok(q, q_goal):
+                return list(order)
+        return None
+
+    def aside(y_box):
+        """상자 반대쪽으로 팬 80도 (홈 자세의 팔이 카메라에서 상자를 가림, calib_place.py와 같은 규칙).
+        팬 -80 -> 집게 y +22 cm, +80 -> y -22 cm."""
+        q = q_home.copy()
+        q[0] = np.deg2rad(-80.0) if y_box <= 0 else np.deg2rad(80.0)
+        return np.clip(q, arm.q_lo, arm.q_hi)
     rows = []
     try:
         arm.move_to(q_home, hz=HZ, settle=0.3)
@@ -218,8 +336,10 @@ def main():
             x, y = positions[pid]
             seed_name, pol = pols[cond]
             print(f"\n=== [{ti + 1}/{len(todo)}] 위치 {pid} ({x * 100:.0f}, {y * 100:+.0f}) cm, 조건 {cond} ===", flush=True)
-            # ---------- 배치 ----------
+            # ---------- 배치: 팔을 상자 자리 반대쪽으로 비킨 채로 놓고 시작 위치 검출 ----------
             if real:
+                say("팔이 옆으로 움직입니다", real)
+                safe_move(aside(y), settle=0.3)
                 cam.reset()
                 win = "eval_real: place the box (space: start, q: quit)"
                 key = -1
@@ -242,10 +362,12 @@ def main():
                 e.reset(seed=90_000 + pid, options={"object_xy": (x, y)})
                 e.target = e._q_true()
                 arm.last_cmd = None
+                safe_move(aside(y), settle=0.3)
             start_xyz, start_yaw = cam.fresh()
             if start_xyz is None:
                 print("  시작 검출 실패 -> 이 시행은 건너뜀")
                 continue
+            safe_move(q_home, settle=0.3)   # 정책은 홈에서 시작 (시뮬 학습과 같음). 시작 검출값은 마지막 값으로 유지
             place_err = (start_xyz[:2] - [x, y]) * 1000
             # ---------- 정책 실행 ----------
             log = {k: [] for k in ["t", "q", "target", "action", "obj", "source", "gp", "loop_ms"]}
@@ -254,13 +376,16 @@ def main():
             arm.new_segment()
             held_ever = raised_ever = False
             released_at, status, note = None, "timeout", ""
-            estop_cm = EStop() if real else None
+            estop_cm = EStop() if interactive else None
             try:
                 if estop_cm:
                     arm.estop = estop_cm.__enter__()
                 t_ep = time.perf_counter()
                 for step in range(max_steps):
                     t0 = time.perf_counter()
+                    if args.inject_estop and ti + 1 == args.inject_estop[0] and step == args.inject_estop[1]:
+                        print("\n[E-STOP] (리허설) 키 입력 흉내 -> 현재 자세 유지, 이후 명령 중단", flush=True)
+                        arm.estop.stop.set()
                     q = arm.read_q()
                     gp = arm.grasp_point(q)
                     # 쥐고 있음: 닫힘 범위인데 완전히 닫히지 못하고 명령보다 덜 닫힘 (상자가 날 사이에 있음)
@@ -269,8 +394,6 @@ def main():
                     d, _, _ = cam.get()
                     obj = d.xyz if d is not None and d.xyz is not None else start_xyz
                     src = d.source if d is not None else "none"
-                    if not real and holding:
-                        src = "fk_hold"
                     obs = env0.build_obs(q, obj, goal_pos, closed_max, open_min)
                     a = np.clip(pol(obs), -1, 1)
                     target = np.clip(target + a * max_delta, arm.q_lo, arm.q_hi)
@@ -282,7 +405,11 @@ def main():
                         log[k].append(v)
                     # 종료 조건
                     in_zone = bool(np.all(np.abs(np.array(obj)[:2] - goal_xy) <= tol_xy))
-                    if raised_ever and q[5] >= open_min and in_zone and src == "camera":
+                    # 시뮬 학습 환경과 같은 종료: 들어 올린 적 있고, 놓았고(쥠 아님 + 집게 열림), 상자 추정 위치가 목표 구역 안 테이블 높이.
+                    # 놓은 직후 집게/팔이 윗면을 가리므로 '마지막 값'(놓을 때의 파지점)도 인정한다 (리허설에서 카메라 값만 인정하면
+                    # 놓은 뒤에도 정책이 계속 돌아 상자를 다시 집어 옮기는 것을 확인, 2026-12-02). 최종 판정은 비킨 뒤 카메라로 따로 한다.
+                    on_table = float(np.array(obj)[2]) - rest_z <= max_h_rest
+                    if raised_ever and not holding and q[5] >= open_min and in_zone and on_table and src in ("camera", "last"):
                         status = "success_online"
                         break
                     if held_ever and not holding and q[5] >= open_min:
@@ -299,25 +426,25 @@ def main():
             except KeyboardInterrupt as ex:
                 status, note = "estop", str(ex)
                 print(f"  [중단] {ex}")
-                if real:
-                    arm.hold()
+                arm.hold()
             except RuntimeError as ex:
                 status, note = "safety", str(ex)
                 print(f"  [안전 검사] {ex}")
-                if real:
-                    arm.hold()
+                arm.hold()
             finally:
                 if estop_cm:
                     estop_cm.__exit__(None, None, None)
                     arm.estop = None
             ep_time = log["t"][-1] if log["t"] else 0.0
             # ---------- 뒤처리: 쥐고 있으면 사람이 받고, 위로 빼고, 옆으로 비킴 ----------
-            if status == "estop" and real:
-                termios.tcflush(sys.stdin, termios.TCIFLUSH)
-                if input("  비상정지. 계속하려면 Enter, 끝내려면 q: ").strip().lower() == "q":
+            if status == "estop" and interactive:
+                if ask("  비상정지. 계속하려면 Enter, 끝내려면 q: ").strip().lower() == "q":
                     break
             q_now = arm.read_q()
-            arm.last_cmd = q_now.copy()
+            # 기준 명령을 관절 범위 안으로: 측정 자세가 범위를 살짝 넘으면(예: 손목 95.0x deg) 범위로 자른 명령이 '팔을 움직이는' 것으로
+            # 보여 반경 검사(0.350 m)에 걸린다 (리허설 2026-12-02). 실제 움직임은 0.1도 미만.
+            arm.last_cmd = np.clip(q_now, arm.q_lo, arm.q_hi)
+            q_now = arm.last_cmd.copy()
             still_holding = bool(q_now[5] <= closed_max and q_now[5] > np.deg2rad(4.0))
             if still_holding and arm.grasp_point(q_now)[2] - rest_z > 0.01:
                 say("상자를 손으로 받치세요. 3초 뒤 집게가 열립니다", real)
@@ -325,19 +452,22 @@ def main():
                 while time.time() < t_end:
                     arm.command(q_now, 1 / HZ)
                     time.sleep(1 / HZ)
-            arm.move_to(np.append(q_now[:5], 1.0), hz=HZ, settle=0.3)
+            try:   # 집게 열기 (팔 관절은 그대로)
+                arm.move_to(np.append(q_now[:5], 1.0), hz=HZ, settle=0.3)
+            except RuntimeError as ex:
+                arm.hold()
+                print(f"  [복귀] 집게 열기 중 안전 검사({ex}), 관절 {np.rad2deg(q_now).round(1).tolist()} deg, "
+                      f"범위 밖 관절 {[i for i in range(6) if q_now[i] < arm.q_lo[i] or q_now[i] > arm.q_hi[i]]}", flush=True)
+                raise
             gp = arm.grasp_point(arm.read_q())
             try:   # 위로 5 cm (상자를 치지 않게), 관절 한계 안에서 되는 만큼
                 q_up = np.append(ik.solve(gp + [0, 0, 0.05], arm.read_q()[:5]), 1.0)
                 arm.move_to(np.clip(q_up, arm.q_lo, arm.q_hi), hz=HZ, settle=0.2)
             except Exception:  # noqa: BLE001
                 pass
-            arm.move_to(q_home, hz=HZ, settle=0.2)
-            q_aside = q_home.copy()
-            q_aside[0] = np.deg2rad(80.0)       # 목표(y +16 cm) 반대쪽으로 비킴 (집게 y -22 cm)
-            arm.move_to(np.clip(q_aside, arm.q_lo, arm.q_hi), hz=HZ, settle=0.5)
+            safe_move(q_home, settle=0.2)
+            safe_move(aside(goal_xy[1]), settle=0.5)   # 목표(y +16 cm) 반대쪽으로 비킴 (집게 y -22 cm)
             final_xyz, _ = cam.fresh()
-            arm.move_to(q_home, hz=HZ, settle=0.2)
             # ---------- 판정 ----------
             q_end = np.array(log["q"][-1]) if log["q"] else q_now
             in_zone_final = final_xyz is not None and bool(np.all(np.abs(final_xyz[:2] - goal_xy) <= tol_xy))
@@ -363,14 +493,13 @@ def main():
                    "loop_ms_mean": float(np.nanmean(loop)), "loop_ms_max": float(np.nanmax(loop)),
                    "frac_camera": float(np.mean(np.array(log["source"]) == "camera")) if log["source"] else np.nan,
                    "frac_fk_hold": float(np.mean(np.array(log["source"]) == "fk_hold")) if log["source"] else np.nan,
-                   "note": note, "speed": args.speed, "busy": len(busy0), "mode": "real" if real else "dry-run",
+                   "note": note, "speed": args.speed, "busy": len(busy0), "mode": "real" if real else ("rehearsal" if args.rehearse else "dry-run"),
                    "date": time.strftime("%Y-%m-%d %H:%M:%S")}
             print(f"  결과: {'성공' if success else '실패 (' + (ftype or status) + ')'} | 상태 {status}, 들어 올림 {raised_ever}, "
-                  f"최종 오차 {row['final_err_mm']:.0f} mm, 파지점-상자 최소 {dmin * 1000:.0f} mm, {ep_time:.1f} s, "
+                  f"최종 오차 {row['final_err_mm']:.0f} mm, 파지점-상자 최소 {dmin * 1000:.0f} mm, {row['time_s']:.1f} s, "
                   f"루프 {row['loop_ms_mean']:.1f}/{row['loop_ms_max']:.0f} ms", flush=True)
-            if real:
-                termios.tcflush(sys.stdin, termios.TCIFLUSH)
-                ans = input("  Enter: 그대로 기록 | s: 성공으로 | f <유형>: 실패로(reach/grasp/drop/other/perception) | r: 이 시행 버리고 다시 | q: 종료 > ").strip().lower()
+            if interactive:
+                ans = ask("  Enter: 그대로 기록 | s: 성공으로 | f <유형>: 실패로(reach/grasp/drop/other/perception) | r: 이 시행 버리고 다시 | q: 종료 > ").strip().lower()
                 if ans == "r":
                     todo.append((pid, cond))
                     continue

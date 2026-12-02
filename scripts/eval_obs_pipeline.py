@@ -110,6 +110,8 @@ def main():
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--tag", default="")
     ap.add_argument("--summarize", action="store_true")
+    ap.add_argument("--dr", default="configs/dr/c0.yaml", help="DR 설정 (기본: DR 없음). C2 재학습 판단: configs/dr/c2_provisional.yaml vs c2_measured.yaml")
+    ap.add_argument("--modes", nargs="+", default=list(MODES), help="평가할 관측 모드 (예: all)")
     args = ap.parse_args()
     out = PROJECT_ROOT / "results"
     if args.summarize:
@@ -119,7 +121,9 @@ def main():
     for cond in args.conds:
         pols = [(d.name, PolicyRunner(d)) for d in checkpoint_dirs(cond)]
         for mode, (dl, oc, fk) in MODES.items():
-            env = RealObsEnv("configs/dr/c0.yaml", task_config="configs/task.yaml", delay=dl, occlusion=oc, fkhold=fk)
+            if mode not in args.modes:
+                continue
+            env = RealObsEnv(args.dr, task_config="configs/task.yaml", delay=dl, occlusion=oc, fkhold=fk)
             for seed, pol in pols:
                 s, occ, fkh, steps = 0, 0, 0, 0
                 fails = {}
@@ -134,7 +138,7 @@ def main():
                     occ += env.stats["occluded"]; fkh += env.stats["fk_hold"]; steps += env.stats["steps"]
                     if not info["is_success"]:
                         fails[info["failure_type"]] = fails.get(info["failure_type"], 0) + 1
-                rows.append({"cond": cond, "seed": seed, "mode": mode, "n": n, "successes": s, "success_rate": s / n,
+                rows.append({"cond": cond, "seed": seed, "mode": mode, "dr": Path(args.dr).stem, "n": n, "successes": s, "success_rate": s / n,
                              "occluded_frac": occ / max(steps, 1), "fk_hold_frac": fkh / max(steps, 1),
                              **{f"fail_{t}": fails.get(t, 0) for t in ["perception", "reach", "grasp", "drop", "other"]}})
             g = [r for r in rows if r["cond"] == cond and r["mode"] == mode]
@@ -146,6 +150,8 @@ def main():
 
 def summarize(out):
     d = pd.concat([pd.read_csv(f) for f in sorted(out.glob("obs_pipeline_*.csv"))])
+    if "dr" in d:   # DR 넣은 평가(C2 재학습 판단용)는 이 표에서 뺌
+        d = d[d["dr"].isna() | (d["dr"] == "c0")]
     d.to_csv(out / "obs_pipeline.csv", index=False)
     conds = list(dict.fromkeys(d.cond))
     L = ["# 실물 관측 파이프라인 재현 평가 (시뮬)", "",

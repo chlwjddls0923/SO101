@@ -178,6 +178,8 @@ bash scripts/run_cond_bc.sh "C0raw C0sysid C1" 2900          # 위 과정 전체
 .venv/bin/python scripts/place_overlay.py                         # 배치 화면 (±5 mm, ±5° 안이면 초록, 180° 돌려도 됨)
 .venv/bin/python scripts/measure_detection.py                     # 10곳 배치 -> 흩어짐, 사람 배치 오차
 .venv/bin/python scripts/measure_repeatability.py --real          # 관절 반복 10회 (로봇 움직임)
+.venv/bin/python scripts/build_c2_provisional.py                  # (측정 전) 임시 C2 -> configs/dr/c2_provisional.yaml, 출처/재학습 기준: docs/c2_provisional.md
+bash scripts/overnight_v3.sh C2prov                               # (측정 전) 임시 C2 v3 학습 (시드 10개) -> checkpoints/BCcond3_C2prov
 .venv/bin/python scripts/build_c2.py                              # -> configs/dr/c2_measured.yaml
 bash scripts/run_cond_bc.sh "C2" 2900                             # C2 조건별 BC v2 (시드 10개)
 bash scripts/overnight_v3.sh C2                                   # 또는 C2 v3 (실물 관측 방식 학습, 실물 평가를 v3로 할 때)
@@ -193,9 +195,12 @@ bash scripts/overnight_v3.sh C2                                   # 또는 C2 v3
 .venv/bin/python scripts/eval_obs_pipeline.py --summarize                      # -> results/obs_pipeline.md
 bash scripts/overnight_v3.sh                                                   # v3: 실물 관측 방식으로 학생 학습 (BCcond3_*, 시드 10개) -> results/bccond_v3_summary.md
 .venv/bin/python scripts/eval_real.py --dry-run                                # 실물용 제어 루프를 시뮬에 연결해 절차 검증
+.venv/bin/python scripts/eval_real.py --dry-run --rehearse --policy-prefix BCcond3 --conds C0raw C0sysid C1 C2prov --positions 7 13 \
+    --tag _rehearsal --inject-estop 2 120 --answers "" "" r "f grasp" s   # 리허설: 터미널 확인/라벨 수정/비상정지 경로 (가짜 카메라 = 실물 관측 규칙)
 .venv/bin/python scripts/eval_real.py --real --conds C0sysid --positions 7 12  # 첫 실물 시험 (실행 전 설명/확인)
 .venv/bin/python scripts/eval_real.py --real                                   # 본 평가 (v3 정책: --policy-prefix BCcond3)
 # 본 평가 (4조건 x 20곳, 이어하기 가능) -> results/real_eval/trials.csv
 .venv/bin/python scripts/analyze_real.py                                       # Wilson CI, Fisher 검정, 실패 유형 -> results/real_eval/summary.md/.png
+                                                                               #  + 시뮬 vs 실물 표/그래프 summary_sim_vs_real.md/.png (실물 기록이 없으면 실물 칸 비움)
 ```
 한계: [results/c2_measurement_limits.md](results/c2_measurement_limits.md)

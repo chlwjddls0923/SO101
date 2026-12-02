@@ -24,5 +24,5 @@ echo "[시작] $(date '+%H:%M')"
 for c in $CONDS; do pipeline "$c" & done
 wait
 .venv/bin/python scripts/eval_obs_pipeline.py --summarize 2>&1 | grep -v Warn
-.venv/bin/python scripts/eval_sim.py --conds $(for c in $CONDS; do printf "BCcond3_%s " "$c"; done) --envs C0raw C0 C1 C2 --episodes 200 --tag "_bccond_v3_$(echo $CONDS | tr " " "_")" 2>&1 | grep -v Warn | tail -3
+.venv/bin/python scripts/eval_sim.py --conds $(for c in $CONDS; do printf "BCcond3_%s " "$c"; done) --envs ${EVAL_ENVS:-C0raw C0 C1 C2 C2prov} --episodes 200 --tag "_bccond_v3_$(echo $CONDS | tr " " "_")" 2>&1 | grep -v Warn | tail -3
 echo "[끝] $(date '+%H:%M')"

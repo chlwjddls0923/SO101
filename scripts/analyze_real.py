@@ -21,8 +21,10 @@ from scipy.stats import fisher_exact
 
 from envs.common import PROJECT_ROOT
 
-ORDER = ["C0raw", "C0sysid", "C1", "C2"]
-LABEL = {"C0raw": "C0-raw (no correction)", "C0sysid": "C0-sysid (dynamics matched)", "C1": "C1 (guessed DR)", "C2": "C2 (measured DR)"}
+ORDER = ["C0raw", "C0sysid", "C1", "C2", "C2prov"]
+LABEL = {"C0raw": "C0-raw (no correction)", "C0sysid": "C0-sysid (dynamics matched)", "C1": "C1 (guessed DR)",
+         "C2": "C2 (measured DR)", "C2prov": "C2-prov (provisional DR)"}
+COLORS = {"C0raw": "#888888", "C0sysid": "#4c72b0", "C1": "#dd8452", "C2": "#55a868", "C2prov": "#8fbf9a"}
 FTYPES = ["perception", "reach", "grasp", "drop", "other"]
 
 
@@ -35,12 +37,115 @@ def wilson(k, n, z=1.96):
     return max(0.0, c - h), min(1.0, c + h)
 
 
+def sim_reference(prefix: str, policies: dict) -> pd.DataFrame:
+    """실물 대리 환경(정합 동역학 + 실물 관측 방식 all, scripts/eval_obs_pipeline.py) 시뮬 성공률.
+    - deployed: 실물에서 쓰는 시드(eval_real.pick_seed) 하나의 k/n + Wilson CI  <- 실물 성공률과 직접 비교할 값
+    - seeds: 시드 10개 중앙값 + 시드 부트스트랩 95% CI (학습 운의 퍼짐)"""
+    from eval_real import pick_seed
+    f = PROJECT_ROOT / "results/obs_pipeline.csv"
+    d = pd.read_csv(f)
+    d = d[d["mode"] == "all"]
+    rows, rng = [], np.random.default_rng(0)
+    for c in ORDER:
+        g = d[d.cond == f"{prefix}_{c}"]
+        if not len(g):
+            continue
+        seed = policies.get(c) or (pick_seed(c, prefix).name if pick_seed(c, prefix) else None)
+        dep = g[g.seed == seed]
+        k, n = (int(dep.successes.iloc[0]), int(dep.n.iloc[0])) if len(dep) else (np.nan, np.nan)
+        lo, hi = wilson(k, n) if len(dep) else (np.nan, np.nan)
+        v = g.success_rate.to_numpy()
+        b = np.median(rng.choice(v, (10000, len(v))), 1)
+        fails = {t: int(g[f"fail_{t}"].sum()) for t in FTYPES}
+        rows.append({"cond": c, "seed": seed, "k": k, "n": n, "rate": k / n if len(dep) else np.nan, "lo": lo, "hi": hi,
+                     "seed_median": float(np.median(v)), "seed_lo": float(np.percentile(b, 2.5)), "seed_hi": float(np.percentile(b, 97.5)),
+                     "seed_min": float(v.min()), "seed_max": float(v.max()), "n_seeds": len(v),
+                     "occluded_frac": float(dep.occluded_frac.iloc[0]) if len(dep) else np.nan,
+                     "fk_hold_frac": float(dep.fk_hold_frac.iloc[0]) if len(dep) else np.nan,
+                     **{f"sim_fail_{t}": int(dep[f"fail_{t}"].iloc[0]) if len(dep) else 0 for t in FTYPES}})
+    return pd.DataFrame(rows)
+
+
+def sim_vs_real(prefix: str, real: pd.DataFrame | None, out: Path):
+    """시뮬(실물 대리 환경) vs 실물 표와 그래프. 실물이 없으면 실물 칸은 비워 둔다."""
+    pol = {}
+    if real is not None and "policy" in real:
+        for c, g in real.groupby("cond"):
+            pol[c] = str(g.policy.iloc[0]).split("/")[-1]
+    s = sim_reference(prefix, pol)
+    L = [f"# 시뮬 vs 실물 ({prefix}, 실물 대리 환경 = 정합 동역학 + 실물 관측 방식)", "",
+         "시뮬 = 실물에서 쓰는 시드 하나의 성공/시행 (평가 격자 20곳 x 3) + Wilson 95% CI. 참고로 시드 10개 중앙값 [부트스트랩 CI].",
+         "gap = 시뮬 - 실물 (같은 정책). 실물 칸이 비어 있으면 아직 평가 전.", "",
+         "| 조건 | 정책 시드 | 시뮬 성공/시행 | 시뮬 성공률 [CI] | 시드 10개 중앙값 [CI] | 실물 성공/시행 | 실물 성공률 [CI] | gap (시뮬-실물) |",
+         "|---|---|---|---|---|---|---|---|"]
+    rr = {}
+    for _, r in s.iterrows():
+        c = r.cond
+        if real is not None and c in set(real.cond):
+            g = real[real.cond == c]
+            k, n = int(g.success.sum()), len(g)
+            lo, hi = wilson(k, n)
+            rr[c] = (k, n, lo, hi)
+            rcell, rate_cell, gap = f"{k}/{n}", f"{k / n:.2f} [{lo:.2f}, {hi:.2f}]", f"{r.rate - k / n:+.2f}"
+        else:
+            rcell, rate_cell, gap = "", "", ""
+        L.append(f"| {c} | {r.seed} | {r.k}/{r.n} | {r.rate:.2f} [{r.lo:.2f}, {r.hi:.2f}] | "
+                 f"{r.seed_median:.2f} [{r.seed_lo:.2f}, {r.seed_hi:.2f}] | {rcell} | {rate_cell} | {gap} |")
+    L += ["", "## 실패 유형: 시뮬(실물 쓰는 시드, 60회) vs 실물", "", "| 조건 | " + " | ".join(f"{t} 시뮬/실물" for t in FTYPES) + " |",
+          "|---|" + "---|" * len(FTYPES)]
+    for _, r in s.iterrows():
+        g = real[(real.cond == r.cond) & (~real.success)] if real is not None and r.cond in set(real.cond) else None
+        L.append(f"| {r.cond} | " + " | ".join(f"{r[f'sim_fail_{t}']}/{'' if g is None else int((g.failure_type == t).sum())}" for t in FTYPES) + " |")
+    L += ["", "## 관측 경로 점검: 카메라 직접 검출 비율 (시뮬 가림 모델 vs 실물)", "",
+          "| 조건 | 시뮬 가림 비율 | 시뮬 파지점 대체 비율 | 실물 카메라 비율 | 실물 파지점 대체 비율 |", "|---|---|---|---|---|"]
+    for _, r in s.iterrows():
+        g = real[real.cond == r.cond] if real is not None and r.cond in set(real.cond) else None
+        L.append(f"| {r.cond} | {r.occluded_frac:.2f} | {r.fk_hold_frac:.2f} | {'' if g is None else f'{g.frac_camera.mean():.2f}'} | "
+                 f"{'' if g is None else f'{g.frac_fk_hold.mean():.2f}'} |")
+    L += ["", "시뮬 가림 모델은 로봇 몸체 근처에서 가림을 실제보다 많게 판정한다는 근거가 있다(docs/limitations.md). "
+          "실물의 '마지막 값' 비율 = 1 - 카메라 - 파지점 대체."]
+    out.with_suffix(".md").write_text("\n".join(L) + "\n")
+    # 그래프: 조건마다 시뮬(진한 색) / 실물(옅은 색, 없으면 빈 칸 + '미실시')
+    fig, ax = plt.subplots(figsize=(7, 3.8))
+    xs = np.arange(len(s))
+    w = 0.38
+    for i, (_, r) in enumerate(s.iterrows()):
+        col = COLORS[r.cond]
+        ax.bar(i - w / 2, r.rate, w, yerr=[[max(r.rate - r.lo, 0)], [max(r.hi - r.rate, 0)]], capsize=4, color=col, edgecolor="black", linewidth=0.5)
+        ax.text(i - w / 2, min(r.hi + 0.02, 1.0), f"{r.k}/{r.n}", ha="center", fontsize=7)
+        if r.cond in rr:
+            k, n, lo, hi = rr[r.cond]
+            ax.bar(i + w / 2, k / n, w, yerr=[[max(k / n - lo, 0)], [max(hi - k / n, 0)]], capsize=4, color=col, alpha=0.45, hatch="//",
+                   edgecolor="black", linewidth=0.5)
+            ax.text(i + w / 2, min(hi + 0.02, 1.0), f"{k}/{n}", ha="center", fontsize=7)
+        else:
+            ax.bar(i + w / 2, 1.0, w, fill=False, edgecolor="#bbbbbb", linestyle="--", linewidth=0.8)
+            ax.text(i + w / 2, 0.5, "real\nnot yet", ha="center", va="center", fontsize=7, color="#888888")
+    ax.set_xticks(xs)
+    ax.set_xticklabels([LABEL[c].replace(" (", "\n(") for c in s.cond], fontsize=8)
+    ax.set_ylim(0, 1.12)
+    ax.set_ylabel("success rate (Wilson 95% CI)")
+    ax.set_title(f"sim (real-proxy env, solid) vs real (hatched) - {prefix}", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out.with_suffix(".png"), dpi=150)
+    print("\n".join(L))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", default="results/real_eval/trials.csv")
     ap.add_argument("--out", default="results/real_eval/summary")
+    ap.add_argument("--policy-prefix", default="BCcond3", help="시뮬 비교에 쓸 정책 묶음 (BCcond3 = v3)")
     args = ap.parse_args()
-    d = pd.read_csv(PROJECT_ROOT / args.csv)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    real_path = PROJECT_ROOT / args.csv
+    sim_out = PROJECT_ROOT / f"{args.out}_sim_vs_real"
+    if not real_path.exists():
+        print(f"[알림] 실물 기록 없음 ({args.csv}) -> 시뮬 vs 실물 표/그래프만 실물 칸을 비운 채로 만듭니다")
+        sim_out.parent.mkdir(parents=True, exist_ok=True)
+        sim_vs_real(args.policy_prefix, None, sim_out)
+        return
+    d = pd.read_csv(real_path)
     d = d[~d.status.isin(["estop"])]          # 비상정지로 중단한 시행은 제외 (다시 한 시행이 따로 기록됨)
     conds = [c for c in ORDER if c in set(d.cond)]
     L = [f"# 실물 평가 요약 ({args.csv})", "",
@@ -80,8 +185,8 @@ def main():
     fig, ax = plt.subplots(figsize=(6, 3.6))
     xs = np.arange(len(conds))
     rate = [stats[c][0] / stats[c][1] for c in conds]
-    err = [[r - stats[c][2] for r, c in zip(rate, conds)], [stats[c][3] - r for r, c in zip(rate, conds)]]
-    ax.bar(xs, rate, yerr=err, capsize=5, color=["#888888", "#4c72b0", "#dd8452", "#55a868"][:len(conds)])
+    err = [[max(r - stats[c][2], 0) for r, c in zip(rate, conds)], [max(stats[c][3] - r, 0) for r, c in zip(rate, conds)]]
+    ax.bar(xs, rate, yerr=err, capsize=5, color=[COLORS[c] for c in conds])
     ax.set_xticks(xs)
     ax.set_xticklabels([LABEL[c].replace(" (", "\n(") for c in conds], fontsize=8)
     ax.set_ylim(0, 1.05)
@@ -91,6 +196,7 @@ def main():
     fig.tight_layout()
     fig.savefig(out.with_suffix(".png"), dpi=150)
     print("\n".join(L))
+    sim_vs_real(args.policy_prefix, d, sim_out)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ conditions:                # 이름 -> DR 설정. 체크포인트: checkpoints/{
   C0sysid: configs/dr/c0.yaml
   C1: configs/dr/c1_guess.yaml
   C2: configs/dr/c2_measured.yaml
+  C2prov: configs/dr/c2_provisional.yaml   # 임시 C2 (실측 전, scripts/build_c2_provisional.py)
 normalize_obs: true          # VecNormalize (통계는 체크포인트와 함께 저장, 실물 평가에서도 사용)
 normalize_reward: true
 checkpoint_every: 500000

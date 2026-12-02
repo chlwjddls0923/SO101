@@ -29,7 +29,8 @@ from envs.so101_pick_place import SO101PickPlaceEnv, load_yaml
 EVAL_ENVS = {"C0raw": ("configs/dr/c0.yaml", "configs/task_raw.yaml"),
              "C0": ("configs/dr/c0.yaml", "configs/task.yaml"),
              "C1": ("configs/dr/c1_guess.yaml", "configs/task.yaml"),
-             "C2": ("configs/dr/c2_measured.yaml", "configs/task.yaml")}
+             "C2": ("configs/dr/c2_measured.yaml", "configs/task.yaml"),
+             "C2prov": ("configs/dr/c2_provisional.yaml", "configs/task.yaml")}
 
 
 def run(policy, env, positions, episodes, seed0=50_000):
@@ -63,7 +64,7 @@ def main():
             continue
         try:
             envs[name] = SO101PickPlaceEnv(cfg, task_config=task_cfg)
-        except ValueError as e:
+        except (ValueError, FileNotFoundError) as e:
             print(f"[skip] eval env {name}: {e}")
 
     ep_rows, summary = [], []

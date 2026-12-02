@@ -1,0 +1,81 @@
+# C2 임시값 (scripts/build_c2_provisional.py로 생성, 직접 고치지 말 것). 실측(C2 최종: configs/dr/c2_measured.yaml) 전 학습용
+# 기준 동역학 = 정합 값 configs/task.yaml (kp x0.03, 관절 마찰 x5). 학습은 v3 관측 방식(지연 2스텝 + 가림 + 쥔 뒤 파지점)
+#
+# joint_offset [측정, 대리값]: 정합 실행 로그 12개(results/replay/*_real.npz, 25/50/100%, 상자 쥠 50%)의 정지 구간
+#   관절별 [28, 47, 42, 48, 30]개에서 '실제 - 정합 시뮬' 정지 오차의 RMS [0.26, 0.38, 0.91, 0.38, 0.28] deg (pan~roll).
+#   빼기 전 '실제 - 명령' RMS [0.36, 0.76, 1.55, 0.67, 0.35] deg. 정합 시뮬이 중력 처짐을 이미 만들므로 남은 부분만 넣음.
+#   한계: 엔코더 0점 오차가 아니라 서보 정지 오차(데드밴드/마찰)의 대리값. 그리퍼는 0. 상세 results/c2_provisional_joint_offset.json
+# obs_noise [측정]: 윗면 검출 정지 흔들림, 5프레임 중앙값 (results/topface_jitter.json still_tiles_grid_median5, 2026-12-01 21:45)
+#   x 0.23 mm, y 0.31 mm, z 0 (검출이 윗면 높이를 고정값으로 냄). 카메라 픽셀을 고정 깊이로 환산한 값
+# obs_bias [미측정]: 0. 외부 보정 확인(calib_place.py --check)과 measure_detection.py 후 c2_measured에서 채움
+# object_pos_error [미측정]: C1과 같음 (+-2 cm 균등)
+# friction_scale [미측정]: C1과 같음
+# control_delay [측정]: 정합 맞춤에서 kp x0.03일 때 지연 0~33 ms가 구분되지 않음 (results/alignment.md 최종 맞춤) -> 균등 0~33 ms
+#   카메라 필터 지연 66 ms(results/detection_delay.json)는 여기 넣지 않고 v3 관측 방식의 2스텝 검출 지연으로 들어감
+# kp_scale [측정]: 정합 실측 빈손 x0.03 ~ 상자 쥠 x0.02 -> 정합 값 대비 x0.67~1.0 (results/alignment.md 보완)
+name: C2prov
+params:
+  joint_offset:
+    per_axis:
+    - type: normal
+      mean: 0.0
+      std: 0.26
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 0.376
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 0.906
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 0.379
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 0.282
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 1.0e-06
+      unit: deg
+  obs_noise:
+    per_axis:
+    - type: normal
+      mean: 0.0
+      std: 0.2346253869677975
+      unit: mm
+    - type: normal
+      mean: 0.0
+      std: 0.3078211684975221
+      unit: mm
+    - type: normal
+      mean: 0.0
+      std: 1.0e-06
+      unit: mm
+  obs_bias:
+    type: constant
+    value: 0.0
+    unit: mm
+  object_pos_error:
+    type: uniform
+    low: -2.0
+    high: 2.0
+    unit: cm
+  friction_scale:
+    type: uniform
+    low: 0.5
+    high: 1.5
+    unit: scale
+  control_delay:
+    type: uniform
+    low: 0.0
+    high: 33.0
+    unit: ms
+  kp_scale:
+    type: uniform
+    low: 0.67
+    high: 1.0
+    unit: scale
