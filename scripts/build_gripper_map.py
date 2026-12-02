@@ -25,6 +25,10 @@ def main():
     import numpy as np
     ap = argparse.ArgumentParser()
     ap.add_argument("--box-from-trials", nargs="*", default=None)
+    ap.add_argument("--contact", action="store_true",
+                    help="v2 (2026-12-02 감사 후): 첫 접촉 각도(measure_gripper 막힌 각도 평균)를 17.1도에 두고 그 아래(더 조인 상태)는 17.1 근처로 포화. "
+                         "조이는 힘에 따라 보정값이 17.1 밑으로 내려가 정책이 '상자 없음'으로 보던 문제 수정. 출력 configs/gripper_map_v2.yaml")
+    ap.add_argument("--out", default=None)
     a = ap.parse_args()
     r = json.loads((PROJECT_ROOT / "results/gripper_states_real.json").read_text())["summary"]
     s = json.loads((PROJECT_ROOT / "results/gripper_states_sim.json").read_text())["summary"]
@@ -42,7 +46,8 @@ def main():
             "# 순서: 빈 집게 닫기, 상자 쥐기, 자유 구간 시작(같음), 완전히 열기. 출처 results/gripper_states_{real,sim}.json\n"
             f"# 상자 쥐기 실물 값 출처: {src_c}\n"
             "# 모든 조건에 같게 적용 (실물 관측에만, 명령은 그대로). 이유: envs/gripper_map.py\n")
-    (PROJECT_ROOT / "configs/gripper_map.yaml").write_text(head + yaml.safe_dump({"knots_deg": knots}))
+    out = PROJECT_ROOT / (a.out or ("configs/gripper_map_v2.yaml" if a.contact else "configs/gripper_map.yaml"))
+    out.write_text(head + yaml.safe_dump({"knots_deg": knots}))
     print(head + yaml.safe_dump({"knots_deg": knots}))
 
 

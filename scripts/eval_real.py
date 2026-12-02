@@ -218,6 +218,7 @@ def main():
     ap.add_argument("--allow-load", action="store_true")
     ap.add_argument("--policy-prefix", default="BCcond", help="BCcond(v2) 또는 BCcond3(v3, 실물 관측 방식으로 학습)")
     ap.add_argument("--no-grip-map", action="store_true", help="집게 읽음값 보정 끄기 (2026-12-02 이전 방식, 비교용)")
+    ap.add_argument("--grip-map", default="configs/gripper_map.yaml", help="집게 보정표 (v1: gripper_map.yaml = 12/2 본 평가, v2: gripper_map_v2.yaml = 접촉 포화)")
     ap.add_argument("--tag", default="", help="출력 파일 접미사 (시험용: _test)")
     ap.add_argument("--rehearse", action="store_true", help="--dry-run에서 실물과 같은 터미널 확인/라벨 수정/비상정지 경로를 켬")
     ap.add_argument("--answers", nargs="*", default=None, help="리허설 자동 응답(터미널 입력 대신 차례로 사용). 예: \"\" s \"f grasp\" r")
@@ -323,8 +324,8 @@ def main():
     gmap = None
     if real and not args.no_grip_map:
         from envs.gripper_map import GripperMap
-        gmap = GripperMap()
-        print(f"[gripper] 집게 읽음값 보정 사용: configs/gripper_map.yaml (실물 {np.round(np.rad2deg(gmap.real), 1).tolist()} -> 시뮬 {np.round(np.rad2deg(gmap.sim), 1).tolist()} deg)")
+        gmap = GripperMap(args.grip_map)
+        print(f"[gripper] 집게 읽음값 보정 사용: {args.grip_map} (실물 {np.round(np.rad2deg(gmap.real), 1).tolist()} -> 시뮬 {np.round(np.rad2deg(gmap.sim), 1).tolist()} deg)")
     arm_names = ["pan", "lift", "elbow", "wrist", "roll"]
 
     def plan_jointwise(q0, q_goal):
@@ -548,7 +549,7 @@ def main():
                 ftype = classify_failure(False, obj_est, obj_est, np.array(log["gp"]), np.array(log["q"])[:, 5], goal_xy, rest_z, 1 / HZ, fcfg)
             dmin = float(np.min(np.linalg.norm(np.array(log["gp"]) - np.array(log["obj"]), axis=1))) if log["gp"] else np.nan
             loop = np.array(log["loop_ms"][1:]) if len(log["loop_ms"]) > 2 else np.array([np.nan])
-            row = {"pos_id": pid, "cond": cond, "round": args.round, "grip_map": gmap is not None, "policy": f"{args.policy_prefix}_{cond}/{seed_name}", "x": x, "y": y,
+            row = {"pos_id": pid, "cond": cond, "round": args.round, "grip_map": (args.grip_map if gmap is not None else False), "policy": f"{args.policy_prefix}_{cond}/{seed_name}", "x": x, "y": y,
                    "start_x": float(start_xyz[0]), "start_y": float(start_xyz[1]),
                    "start_yaw_deg": float(np.degrees(start_yaw)), "place_err_x_mm": float(place_err[0]), "place_err_y_mm": float(place_err[1]),
                    "status": status, "success_auto": success, "success": success, "failure_type": ftype or "",
