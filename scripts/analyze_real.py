@@ -154,6 +154,9 @@ def main():
             raise SystemExit(f"{rj_path.name} 없음: 먼저 python scripts/rejudge_real.py --csv {args.csv}")
         rj = pd.read_csv(rj_path)[["log", "rule_success", "rule_failure_type"]]
         d = d.merge(rj, on="log", how="left")
+        miss = d[d["rule_success"].isna() & ~d.status.isin(["estop"])]
+        if len(miss):   # 판정이 없는 시행은 NaN -> bool 변환에서 성공으로 세어지므로 멈춘다 (2026-12-03 감사)
+            raise SystemExit(f"{rj_path.name} 에 판정이 없는 시행 {len(miss)}개 (예: {miss.log.iloc[0]}): 먼저 python scripts/rejudge_real.py --csv {args.csv}")
         d["success_human"] = d["success"]
         d["success"] = d["rule_success"].astype(bool)
         d["failure_type"] = d["rule_failure_type"].where(~d["success"], np.nan)

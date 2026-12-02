@@ -42,7 +42,7 @@ python3.11 -m venv .venv
 .venv/bin/python scripts/check_scripted.py configs/dr/c1_guess.yaml 100
 ```
 - 조건 선택: `SO101PickPlaceEnv("configs/dr/c1_guess.yaml")`. 작업/보상/판정 기준은 `configs/task.yaml`.
-- `configs/dr/c2_measured.yaml`은 주제 A 데이터가 들어오기 전까지 비어 있고, 그 상태로 C2를 쓰면 오류를 낸다.
+- `configs/dr/c2_measured.yaml`은 2026-12-02 실측값으로 채워졌다 (`scripts/build_c2.py`, 근거 자료 `data/c2_measured/`). 비어 있는 DR 설정으로 환경을 만들면 오류를 낸다.
 
 ### 캘리브레이션 (B-calib)
 
@@ -201,7 +201,20 @@ bash scripts/overnight_v3.sh                                                   #
     --tag _rehearsal --inject-estop 2 120 --answers "" "" r "f grasp" s   # 리허설: 터미널 확인/라벨 수정/비상정지 경로 (가짜 카메라 = 실물 관측 규칙)
 .venv/bin/python scripts/eval_real.py --real --conds C0sysid --positions 7 12  # 첫 실물 시험 (실행 전 설명/확인)
 .venv/bin/python scripts/build_gripper_map.py --contact                            # 집게 보정표 v2 (접촉 포화) -> configs/gripper_map_v2.yaml. 12/2 본 평가는 v1(gripper_map.yaml)
-.venv/bin/python scripts/eval_real.py --real --policy-prefix BCcond3 --conds C0raw C0sysid C1 C2 --grip-map configs/gripper_map_v2.yaml --tag _v2  # v2 보정표 재평가
+# --- 12/3 v2 보정표 재평가 (실행·판정·해석 규칙은 결과를 보기 전에 docs/success_rule.md 12/3 절에 고정) ---
+.venv/bin/python scripts/place_overlay.py --pos 12                             # 사전 점검(카메라만, 팔 안 움직임): 윤곽/목표 사각형이 테이블과 맞는지, 상자가 초록으로 잡히는지
+.venv/bin/python scripts/calib_place.py --real --check                         # 보정 점검 (팔 움직임, 약 3분, 4 mm 이하면 진행) -> results/calib_checks.json
+.venv/bin/python scripts/eval_real.py --real --policy-prefix BCcond3 --conds C0sysid --positions 12 17 --grip-map configs/gripper_map_v2.yaml --tag _v2check  # 경로 확인 2시행 (표에 넣지 않음)
+.venv/bin/python scripts/inspect_real_trials.py --csv results/real_eval/trials_v2check.csv   # 쥔 뒤 실물 5~8도 / 보정 16.9~17.1도인지 확인
+.venv/bin/python scripts/eval_real.py --real --policy-prefix BCcond3 --conds C1 C2 --positions 0 2 4 6 8 10 12 14 16 18 --grip-map configs/gripper_map_v2.yaml --tag _v2  # 짝수 10곳, C1(같은 세션 대조)과 C2를 위치마다 섞어서. C1을 빼려면 --conds C2
+.venv/bin/python scripts/eval_real.py --real --policy-prefix BCcond3 --conds C2 --positions 1 3 5 7 9 11 13 15 17 19 --grip-map configs/gripper_map_v2.yaml --tag _v2     # C2 홀수 10곳 (C2는 결과와 무관하게 20곳 고정)
+.venv/bin/python scripts/rejudge_real.py --csv results/real_eval/trials_v2.csv                                   # 판정 (실물 집게 15.83도 = v1 환산 21도, 보정표와 무관) -> rejudge_v2.csv
+.venv/bin/python scripts/analyze_real.py --csv results/real_eval/trials_v2.csv --out results/real_eval/summary_v2  # 표 2: 12/3 세션 안에서만 검정
+.venv/bin/python scripts/success_rule_sensitivity.py --csv results/real_eval/trials_v2.csv                        # -> success_rule_sensitivity_v2.md (12/2 표를 덮어쓰지 않음)
+.venv/bin/python scripts/compare_sessions.py                                   # 12/2 대 12/3: 같은 위치끼리 나란히 + 집게 지표 -> results/real_eval/session_compare.md
+.venv/bin/python scripts/merge_final_trials.py                                 # (원자료 묶음, session 열 포함. 조건 간 검정에는 쓰지 않음) -> trials_final.csv
+.venv/bin/python scripts/sim_held_offset.py --conds BCcond3_C2 --tag _C2        # 시뮬: 쥔 동안 집게 읽음값 오차 민감도 (시드 10개) -> results/held_offset_C2.csv
+.venv/bin/python scripts/eval_sim_release_rule.py --conds BCcond3_C2 --tag _C2  # 시뮬: 실물과 같은 21도 놓기 규칙으로 평가 -> results/sim_release_rule_C2.csv
 .venv/bin/python scripts/rejudge_real.py --csv results/real_eval/trials.csv      # 21도 규칙 재판정 -> rejudge.csv (analyze_real.py가 사용)
 .venv/bin/python scripts/eval_real.py --real                                   # 본 평가 (v3 정책: --policy-prefix BCcond3)
 # 본 평가 (4조건 x 20곳, 이어하기 가능) -> results/real_eval/trials.csv

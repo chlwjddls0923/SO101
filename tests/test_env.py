@@ -28,9 +28,17 @@ def test_c1_ranges_and_units():
     assert np.abs(noise).max() <= 0.01 + 1e-12
 
 
-def test_c2_empty_raises():
+def test_empty_params_raises(tmp_path):
+    # 비어 있는 DR 설정은 오류 (C2가 실측 전 비어 있던 때의 보호 장치. 2026-12-02부터 c2_measured.yaml은 실측값으로 채워짐)
+    f = tmp_path / "empty.yaml"
+    f.write_text("name: empty\nparams: {}\n")
     with pytest.raises(ValueError):
-        DomainRandomizer("configs/dr/c2_measured.yaml")
+        DomainRandomizer(str(f))
+
+
+def test_c2_measured_loads():
+    dr = DomainRandomizer("configs/dr/c2_measured.yaml")
+    dr.sample_episode(np.random.default_rng(0))
 
 
 def test_empirical_distribution(tmp_path):
