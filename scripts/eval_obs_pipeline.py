@@ -34,9 +34,15 @@ DELAY_STEPS = 2
 
 
 class RealObsEnv(SO101PickPlaceEnv):
-    def __init__(self, *a, delay=False, occlusion=False, fkhold=False, **k):
+    def __init__(self, *a, delay=False, occlusion=False, fkhold=False, grip_gap=False, grip_fix=False, **k):
         super().__init__(*a, **k)
         self.use_delay, self.use_occ, self.use_fk = delay, occlusion, fkhold
+        # 집게 읽음값 (2026-12-02 실측, envs/gripper_map.py): grip_gap = 실물처럼 읽힘(시뮬 각도 -> 실물 각도),
+        # grip_fix = 실물 보정(실물 각도 -> 시뮬 기준). 둘 다 켜면 실물 + 보정을 흉내 (보정 코드 경로 확인용)
+        self.grip_gap, self.grip_fix = grip_gap, grip_fix
+        if grip_gap or grip_fix:
+            from envs.gripper_map import GripperMap
+            self.gmap = GripperMap()
         ex = yaml.safe_load((PROJECT_ROOT / "configs/camera/extrinsics.yaml").read_text())
         self.cam_pos = np.array(ex["T_robot_cam"], float)[:3, 3]
         self.half = cube_half_extents(self.task["cube"])
@@ -65,6 +71,14 @@ class RealObsEnv(SO101PickPlaceEnv):
             if hit >= 0 and hit < dist - 0.003 and gid[0] != self.cube_geom and m.geom_bodyid[gid[0]] != self.cube_body:
                 blocked += 1
         return blocked >= 2
+
+    def _q_reported(self) -> np.ndarray:
+        q = super()._q_reported()
+        if self.grip_gap:
+            q[5] = self.gmap.to_real(q[5])
+        if self.grip_fix:
+            q[5] = self.gmap.to_sim(q[5])
+        return q
 
     def _holding(self) -> bool:
         q = self._q_reported()
@@ -112,6 +126,8 @@ def main():
     ap.add_argument("--summarize", action="store_true")
     ap.add_argument("--dr", default="configs/dr/c0.yaml", help="DR 설정 (기본: DR 없음). C2 재학습 판단: configs/dr/c2_provisional.yaml vs c2_measured.yaml")
     ap.add_argument("--modes", nargs="+", default=list(MODES), help="평가할 관측 모드 (예: all)")
+    ap.add_argument("--grip-gap", action="store_true", help="집게 읽음값을 실물처럼 (configs/gripper_map.yaml 역변환)")
+    ap.add_argument("--grip-fix", action="store_true", help="집게 읽음값 보정 적용 (실물 -> 시뮬 기준)")
     args = ap.parse_args()
     out = PROJECT_ROOT / "results"
     if args.summarize:
@@ -123,7 +139,8 @@ def main():
         for mode, (dl, oc, fk) in MODES.items():
             if mode not in args.modes:
                 continue
-            env = RealObsEnv(args.dr, task_config="configs/task.yaml", delay=dl, occlusion=oc, fkhold=fk)
+            env = RealObsEnv(args.dr, task_config="configs/task.yaml", delay=dl, occlusion=oc, fkhold=fk,
+                             grip_gap=args.grip_gap, grip_fix=args.grip_fix)
             for seed, pol in pols:
                 s, occ, fkh, steps = 0, 0, 0, 0
                 fails = {}

@@ -99,8 +99,10 @@ class CamWorker:
             self.det.tf.last_corners = None
             self.latest, self.gp, self.holding = None, None, False
 
-    def fresh(self, n=15, timeout=4.0):
-        """새 검출 n개(카메라로 직접 본 것만)의 중앙값. 못 보면 None."""
+    def fresh(self, n=15, timeout=12.0):
+        """새 검출 n개(카메라로 직접 본 것만)의 중앙값. 못 보면 None.
+        timeout 4 -> 12 s (2026-12-02 세 번째 실물 시험): 추적이 끊긴 뒤 첫 검출은 전체 탐색이라 상자가 보여도 ~1.6 s,
+        직전 프레임이 상자 없는 전체 탐색(~2.7 s) 중이면 합쳐서 4 s를 넘어 시작/최종 검출이 실패했다."""
         self.reset()
         xs, ys, t0, last_n = [], [], time.time(), -1
         while len(xs) < n and time.time() - t0 < timeout:
@@ -193,6 +195,7 @@ def main():
     ap.add_argument("--order-seed", type=int, default=2026)
     ap.add_argument("--allow-load", action="store_true")
     ap.add_argument("--policy-prefix", default="BCcond", help="BCcond(v2) 또는 BCcond3(v3, 실물 관측 방식으로 학습)")
+    ap.add_argument("--no-grip-map", action="store_true", help="집게 읽음값 보정 끄기 (2026-12-02 이전 방식, 비교용)")
     ap.add_argument("--tag", default="", help="출력 파일 접미사 (시험용: _test)")
     ap.add_argument("--rehearse", action="store_true", help="--dry-run에서 실물과 같은 터미널 확인/라벨 수정/비상정지 경로를 켬")
     ap.add_argument("--answers", nargs="*", default=None, help="리허설 자동 응답(터미널 입력 대신 차례로 사용). 예: \"\" s \"f grasp\" r")
@@ -295,6 +298,11 @@ def main():
             arm.move_to(q, hz=HZ, settle=0.0)
         return arm.move_to(q_goal, hz=HZ, settle=settle)
 
+    gmap = None
+    if real and not args.no_grip_map:
+        from envs.gripper_map import GripperMap
+        gmap = GripperMap()
+        print(f"[gripper] 집게 읽음값 보정 사용: configs/gripper_map.yaml (실물 {np.round(np.rad2deg(gmap.real), 1).tolist()} -> 시뮬 {np.round(np.rad2deg(gmap.sim), 1).tolist()} deg)")
     arm_names = ["pan", "lift", "elbow", "wrist", "roll"]
 
     def plan_jointwise(q0, q_goal):
@@ -371,7 +379,7 @@ def main():
             safe_move(q_home, settle=0.3)   # 정책은 홈에서 시작 (시뮬 학습과 같음). 시작 검출값은 마지막 값으로 유지
             place_err = (start_xyz[:2] - [x, y]) * 1000
             # ---------- 정책 실행 ----------
-            log = {k: [] for k in ["t", "q", "target", "action", "obj", "source", "gp", "loop_ms"]}
+            log = {k: [] for k in ["t", "q", "target", "action", "obj", "source", "gp", "loop_ms", "grip_raw"]}
             target = arm.read_q()
             arm.last_cmd = target.copy()
             arm.new_segment()
@@ -389,6 +397,9 @@ def main():
                         print("\n[E-STOP] (리허설) 키 입력 흉내 -> 현재 자세 유지, 이후 명령 중단", flush=True)
                         arm.estop.stop.set()
                     q = arm.read_q()
+                    g_raw = float(q[5])
+                    if gmap is not None:   # 집게 읽음값 보정 (모든 조건 공통, envs/gripper_map.py). 명령(target)은 그대로
+                        q[5] = gmap.to_sim(q[5])
                     gp = arm.grasp_point(q)
                     # 쥐고 있음: 닫힘 범위인데 완전히 닫히지 못하고 명령보다 덜 닫힘 (상자가 날 사이에 있음)
                     holding = bool(q[5] <= closed_max and q[5] > np.deg2rad(4.0) and target[5] < q[5] - np.deg2rad(3.0))
@@ -401,6 +412,11 @@ def main():
                     # 옛 검출값(camera)에 멈춰 있어, 정책이 놓친 줄 알고 집게를 열었다 (2/2 낙하).
                     if real and src == "camera" and time.time() - d.t > STALE_S:
                         src = "last"
+                    # '마지막 값' = 직전에 정책에 보여 준 값 (시뮬 RealObsEnv의 _shown). 쥔 동안 보여 준 파지점도 포함.
+                    # 2026-12-02 두 번째 실물 시험: 검출 스레드의 마지막 카메라 값(시작 위치)을 쓰면, 목표에서 쥠 판정이 풀리는 순간
+                    # 관측이 시작 위치로 되돌아가 정책이 상자를 시작 위치 쪽으로 다시 옮기다 공중에서 놓았다.
+                    if src not in ("camera", "fk_hold"):
+                        obj = np.asarray(prev_obj, float).copy()
                     # 쥔 뒤 파지점 (시뮬 RealObsEnv와 같은 규칙: 쥐고 있고 직전 관측이 파지점 3 cm 안이면 파지점).
                     # 검출 스레드가 늦어도 제어 루프에서 바로 적용한다.
                     if holding and np.linalg.norm(np.asarray(prev_obj) - gp) < 0.03:
@@ -413,7 +429,7 @@ def main():
                     held_ever |= holding
                     if holding and gp[2] - rest_z >= lift_req:
                         raised_ever = True
-                    for k, v in zip(log, [time.perf_counter() - t_ep, q, target.copy(), a, np.array(obj), src, gp, 0.0]):
+                    for k, v in zip(log, [time.perf_counter() - t_ep, q, target.copy(), a, np.array(obj), src, gp, 0.0, g_raw]):
                         log[k].append(v)
                     # 종료 조건
                     in_zone = bool(np.all(np.abs(np.array(obj)[:2] - goal_xy) <= tol_xy))
@@ -491,7 +507,7 @@ def main():
                 ftype = classify_failure(False, obj_est, obj_est, np.array(log["gp"]), np.array(log["q"])[:, 5], goal_xy, rest_z, 1 / HZ, fcfg)
             dmin = float(np.min(np.linalg.norm(np.array(log["gp"]) - np.array(log["obj"]), axis=1))) if log["gp"] else np.nan
             loop = np.array(log["loop_ms"][1:]) if len(log["loop_ms"]) > 2 else np.array([np.nan])
-            row = {"pos_id": pid, "cond": cond, "round": args.round, "policy": f"{args.policy_prefix}_{cond}/{seed_name}", "x": x, "y": y,
+            row = {"pos_id": pid, "cond": cond, "round": args.round, "grip_map": gmap is not None, "policy": f"{args.policy_prefix}_{cond}/{seed_name}", "x": x, "y": y,
                    "start_x": float(start_xyz[0]), "start_y": float(start_xyz[1]),
                    "start_yaw_deg": float(np.degrees(start_yaw)), "place_err_x_mm": float(place_err[0]), "place_err_y_mm": float(place_err[1]),
                    "status": status, "success_auto": success, "success": success, "failure_type": ftype or "",
