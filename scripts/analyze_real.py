@@ -136,6 +136,8 @@ def main():
     ap.add_argument("--csv", default="results/real_eval/trials.csv")
     ap.add_argument("--out", default="results/real_eval/summary")
     ap.add_argument("--policy-prefix", default="BCcond3", help="시뮬 비교에 쓸 정책 묶음 (BCcond3 = v3)")
+    ap.add_argument("--rule", choices=["rule21", "human"], default="rule21",
+                    help="성공 판정: rule21 = docs/success_rule.md (놓기 각도 21도, scripts/rejudge_real.py), human = 사람 판정")
     args = ap.parse_args()
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     real_path = PROJECT_ROOT / args.csv
@@ -146,9 +148,15 @@ def main():
         sim_vs_real(args.policy_prefix, None, sim_out)
         return
     d = pd.read_csv(real_path)
+    if args.rule == "rule21":
+        rj = pd.read_csv(PROJECT_ROOT / "results/real_eval/rejudge.csv")[["log", "rule_success", "rule_failure_type"]]
+        d = d.merge(rj, on="log", how="left")
+        d["success_human"] = d["success"]
+        d["success"] = d["rule_success"].astype(bool)
+        d["failure_type"] = d["rule_failure_type"].where(~d["success"], np.nan)
     d = d[~d.status.isin(["estop"])]          # 비상정지로 중단한 시행은 제외 (다시 한 시행이 따로 기록됨)
     conds = [c for c in ORDER if c in set(d.cond)]
-    L = [f"# 실물 평가 요약 ({args.csv})", "",
+    L = [f"# 실물 평가 요약 ({args.csv}, 판정: {'놓기 각도 21도 규칙 (docs/success_rule.md)' if args.rule == 'rule21' else '사람 판정'})", "",
          f"시행 {len(d)}개, 조건 {len(conds)}개, 위치 {d.pos_id.nunique()}곳, 기간 {d.date.min()} ~ {d.date.max()}", "",
          "## 조건별 성공률", "", "| 조건 | 성공/시행 | 성공률 | Wilson 95% CI | 평균 소요 (s) |", "|---|---|---|---|---|"]
     stats = {}

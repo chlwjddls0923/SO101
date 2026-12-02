@@ -1,0 +1,11 @@
+cond,seed,n,native_rate,rule21_rate,rule25_rate,native,rule21,rule25
+BCcond3_C1,seed0,60,0.8,0.8,0.8,48,48,48
+BCcond3_C1,seed1,60,0.7,0.75,0.75,42,45,45
+BCcond3_C1,seed2,60,0.7,0.7,0.7,42,42,42
+BCcond3_C1,seed3,60,0.6,0.6,0.6,36,36,36
+BCcond3_C1,seed4,60,0.75,0.75,0.75,45,45,45
+BCcond3_C1,seed5,60,0.8,0.85,0.85,48,51,51
+BCcond3_C1,seed6,60,0.65,0.65,0.65,39,39,39
+BCcond3_C1,seed7,60,0.9,0.85,0.85,54,51,51
+BCcond3_C1,seed8,60,0.8,0.8,0.8,48,48,48
+BCcond3_C1,seed9,60,0.8,0.8,0.8,48,48,48
