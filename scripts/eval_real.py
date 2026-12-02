@@ -412,6 +412,10 @@ def main():
                     # 옛 검출값(camera)에 멈춰 있어, 정책이 놓친 줄 알고 집게를 열었다 (2/2 낙하).
                     if real and src == "camera" and time.time() - d.t > STALE_S:
                         src = "last"
+                    # 검출 스레드의 'fk_hold'는 늦게 도착한 옛 판정일 수 있다 (2026-12-02 네 번째 실물 시험: 놓은 뒤에도 fk_hold가 남아
+                    # 온라인 성공 조건(카메라/마지막 값)이 안 맞아 정책이 계속 돌며 다시 집으려 내려가 안전 정지). 쥠 판정은 아래 제어 루프 규칙만 쓴다.
+                    if src == "fk_hold":
+                        src = "last"
                     # '마지막 값' = 직전에 정책에 보여 준 값 (시뮬 RealObsEnv의 _shown). 쥔 동안 보여 준 파지점도 포함.
                     # 2026-12-02 두 번째 실물 시험: 검출 스레드의 마지막 카메라 값(시작 위치)을 쓰면, 목표에서 쥠 판정이 풀리는 순간
                     # 관측이 시작 위치로 되돌아가 정책이 상자를 시작 위치 쪽으로 다시 옮기다 공중에서 놓았다.
@@ -498,6 +502,13 @@ def main():
             final_xyz, _ = cam.fresh()
             # ---------- 판정 ----------
             q_end = np.array(log["q"][-1]) if log["q"] else q_now
+            final_src = "camera"
+            if final_xyz is None and log["obj"]:
+                # 최종 카메라 검출 실패(목표 위치는 카메라에서 멀고 비스듬해 저조도에서 특징점 부족, 2026-12-02) ->
+                # 정책에 마지막으로 보여 준 상자 위치(놓을 때의 파지점)로 자동 판정하고 사람이 눈으로 확인/수정한다
+                final_xyz, final_src = np.array(log["obj"][-1], float), "last_obs"
+            elif final_xyz is None:
+                final_src = "none"
             in_zone_final = final_xyz is not None and bool(np.all(np.abs(final_xyz[:2] - goal_xy) <= tol_xy))
             success = bool(in_zone_final and raised_ever and status not in ("estop", "safety"))
             ftype = None
@@ -512,6 +523,7 @@ def main():
                    "start_yaw_deg": float(np.degrees(start_yaw)), "place_err_x_mm": float(place_err[0]), "place_err_y_mm": float(place_err[1]),
                    "status": status, "success_auto": success, "success": success, "failure_type": ftype or "",
                    "held_ever": bool(held_ever), "raised_ever": bool(raised_ever),
+                   "final_src": final_src,
                    "final_x": float(final_xyz[0]) if final_xyz is not None else np.nan,
                    "final_y": float(final_xyz[1]) if final_xyz is not None else np.nan,
                    "final_err_mm": float(np.linalg.norm(final_xyz[:2] - goal_xy) * 1000) if final_xyz is not None else np.nan,
@@ -524,7 +536,7 @@ def main():
                    "note": note, "speed": args.speed, "busy": len(busy0), "mode": "real" if real else ("rehearsal" if args.rehearse else "dry-run"),
                    "date": time.strftime("%Y-%m-%d %H:%M:%S")}
             print(f"  결과: {'성공' if success else '실패 (' + (ftype or status) + ')'} | 상태 {status}, 들어 올림 {raised_ever}, "
-                  f"최종 오차 {row['final_err_mm']:.0f} mm, 파지점-상자 최소 {dmin * 1000:.0f} mm, {row['time_s']:.1f} s, "
+                  f"최종 오차 {row['final_err_mm']:.0f} mm({final_src}), 파지점-상자 최소 {dmin * 1000:.0f} mm, {row['time_s']:.1f} s, "
                   f"루프 {row['loop_ms_mean']:.1f}/{row['loop_ms_max']:.0f} ms", flush=True)
             if interactive:
                 ans = ask("  Enter: 그대로 기록 | s: 성공으로 | f <유형>: 실패로(reach/grasp/drop/other/perception) | r: 이 시행 버리고 다시 | q: 종료 > ").strip().lower()
