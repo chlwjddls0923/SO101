@@ -46,6 +46,7 @@ def main():
     goal = np.array(task["goal"]["pos"], float)
     tol = task["success"]["tol_xy"]
     d = pd.read_csv(PROJECT_ROOT / a.csv)
+    d = d[d.status != "estop"]   # 비상정지로 중단한 시행은 제외 (같은 위치/조건을 다시 한 시행이 따로 기록됨)
     rows = []
     for _, r in d.iterrows():
         z = np.load(PROJECT_ROOT / f"data/real_eval/{r.log}.npz", allow_pickle=True)

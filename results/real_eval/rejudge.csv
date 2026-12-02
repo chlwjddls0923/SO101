@@ -74,8 +74,8 @@ pos_id,cond,status,old_success,rule_success,rule_failure_type,release_t_s,releas
 17,C1,success_online,True,True,,10.15,"[-1.9, 0.9]",32.2,False,False,r1_pos17_C1_1202_201517
 17,C0sysid,success_online,True,True,,9.43,"[-0.5, -1.1]",29.7,False,False,r1_pos17_C0sysid_1202_201633
 17,C0raw,success_online,True,True,,8.74,"[0.6, 0.4]",35.2,False,False,r1_pos17_C0raw_1202_201733
-17,C2,estop,False,False,reach,,,,False,False,r1_pos17_C2_1202_201906
 19,C1,success_online,False,False,other,7.27,"[-1.2, -4.0]",33.4,False,False,r1_pos19_C1_1202_202007
 19,C0sysid,safety,True,True,,13.85,"[-2.2, -2.0]",27.7,False,False,r1_pos19_C0sysid_1202_202112
 19,C0raw,success_online,True,True,,7.81,"[0.9, 0.8]",34.9,False,False,r1_pos19_C0raw_1202_202217
 19,C2,success_online,True,True,,8.5,"[7.8, -18.3]",30.6,False,False,r1_pos19_C2_1202_202315
+17,C2,timeout,False,False,other,,,,True,False,r2_pos17_C2_1202_202737

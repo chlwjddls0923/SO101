@@ -26,6 +26,7 @@ def real_counts():
     task = load_yaml("configs/task.yaml")
     goal, tol = np.array(task["goal"]["pos"], float), task["success"]["tol_xy"]
     d = pd.read_csv(PROJECT_ROOT / "results/real_eval/trials.csv")
+    d = d[d.status != "estop"]
     out = {c: {"n": 0, "human": 0, "r21": 0, "r25": 0} for c in CONDS}
     for _, r in d.iterrows():
         z = np.load(PROJECT_ROOT / f"data/real_eval/{r.log}.npz", allow_pickle=True)
