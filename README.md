@@ -4,6 +4,38 @@ MuJoCo에서 조건별 행동 복제(BC)로 학습한 pick and place 정책을 �
 도메인 랜덤화(DR) 조건 C0(없음) / C1(추측 범위) / C2(이 프로젝트에서 측정하거나 정합으로 정한 분포, 물체 마찰만 C1과 같은 추측값)를 비교한다.
 작업 지시서: [topicB_sim2real_plan.md](topicB_sim2real_plan.md)
 
+## 결과 요약 (2026-12-03 실물 측정 종료)
+
+| 조건 | 시뮬 (20곳) | 실물 12/2 (20곳, 보정표 v1) | 실물 12/3 (보정표 v2) |
+|---|---|---|---|
+| C0raw (보정 없음) | 20/20 | 20/20 | 5/5 (사후 대조군) |
+| C0sysid (동역학 정합) | 19/20 | 18/20 | 5/5 (사후 대조군) |
+| C1 (정합 + 추측 DR) | 14/20 | 12/20 (첫 시도 미기록 1건: 11/20 병기) | 3/10 (12/2 같은 위치 6/10) |
+| C2 (정합 + 실측 기반 DR) | 15/20 | 6/20 | 7/20 (판정 방식에 따라 3~7/20) |
+
+- DR이 없는 정책은 실물에 거의 그대로 전이됐다. H1(크게 떨어진다)은 C0에서, H2(DR이 차이를 줄인다)와 H3(실측 DR이 추측 DR보다 같거나 낫다)은 지지되지 않았다.
+- 조건당 정책 1개, 위치당 1회이고 원인이 섞여 있어 DR이 해롭다고도 할 수 없다. 12/2와 12/3은 보정표, 시작 자세, 외부 보정, 설치 위치가 다르다.
+
+| 읽을 문서 | 내용 |
+|---|---|
+| [results/report_draft.md](results/report_draft.md) | 보고서 초안 |
+| [docs/limitations.md](docs/limitations.md) | 한계 전체 |
+| [docs/success_rule.md](docs/success_rule.md) | 성공 판정 규칙과 정한 시점 |
+| [results/real_eval/session_1203.md](results/real_eval/session_1203.md), [session_notes_1203.md](results/real_eval/session_notes_1203.md) | 12/3 세션 표와 작업자 관찰 메모 |
+| [results/gap_causes.md](results/gap_causes.md) | gap 원인별 근거 |
+| [results/epoch_c2env.md](results/epoch_c2env.md) | 에폭 비교, C2 환경 시뮬 평가 |
+| [results/plan_deviations.md](results/plan_deviations.md) | 계획서 대비 변경과 하지 않은 것 |
+
+### 기록된 결과를 다시 계산하기 (로봇 필요 없음)
+
+```bash
+git fetch origin topic-b-checkpoints && git archive origin/topic-b-checkpoints checkpoints | tar x   # 정책 체크포인트 (독립 브랜치)
+for t in "" _v2 _v2c0; do .venv/bin/python scripts/rejudge_real.py --csv results/real_eval/trials$t.csv; done
+.venv/bin/python scripts/analyze_real.py                                # 12/2 표
+.venv/bin/python scripts/compare_sessions.py && .venv/bin/python scripts/summarize_1203.py && .venv/bin/python scripts/plot_real_failures.py   # 12/3 표와 그림
+```
+2026-12-03에 새로 받은 복사본에서 테스트 17개와 위 명령이 모두 실행되는 것을 확인했다(파이썬 환경은 기존 것을 사용).
+
 ## 폴더 구조
 
 | 경로 | 내용 |
@@ -13,8 +45,11 @@ MuJoCo에서 조건별 행동 복제(BC)로 학습한 pick and place 정책을 �
 | `scripts/` | 실행 스크립트 (정합, 학습, 시뮬/실물 평가, 분석) |
 | `tests/` | pytest |
 | `third_party/` | SO-101 MJCF (MuJoCo Menagerie) |
-| `results/` | 결과 요약 (csv, md) |
-| `checkpoints/`, `runs/` | 학습 체크포인트, 텐서보드 로그 (git 제외, 로컬에만 있음) |
+| `results/` | 결과 요약 (csv, md, 그림). `results/real_eval/*_dryrun*`, `trials_test*`는 시뮬 점검과 본 평가 전 시험 기록 |
+| `data/real_eval/` | 실물 시행별 기록 npz 132개 (관절, 명령, 위치 숫자만. 사진 없음) |
+| `data/c2_measured/` | C2 실측 원자료 |
+| `docs/` | 한계, 판정 규칙, 배치 |
+| `checkpoints/`, `runs/` | 작업 브랜치에는 없음. 체크포인트(BC 전체, PPO 최종본)는 브랜치 `topic-b-checkpoints` |
 
 ## 실행 순서
 
@@ -84,7 +119,7 @@ cp -R configs/calibration/robots configs/calibration/teleoperators ~/.cache/hugg
 .venv/bin/tensorboard --logdir runs                            # 학습 곡선, eval/c0_sim_success
 .venv/bin/python scripts/diagnose.py --ckpt checkpoints/C0/seed0 --episodes 50   # 단계별 진단
 ```
-체크포인트는 `checkpoints/{C0,C1,C2}/seed{n}/`(final.zip, vecnormalize.pkl, train_meta.json)에 저장되며 git에는 올리지 않는다.
+체크포인트는 `checkpoints/{C0,C1,C2}/seed{n}/`(final.zip, vecnormalize.pkl, train_meta.json)에 저장되며 작업 브랜치에는 올리지 않는다 (공개본은 브랜치 `topic-b-checkpoints`).
 
 #### BC 초기화 (B-4, PPO 시작점)
 
@@ -212,11 +247,14 @@ bash scripts/overnight_v3.sh                                                   #
 .venv/bin/python scripts/rejudge_real.py --csv results/real_eval/trials_v2.csv                                   # 판정 (실물 집게 15.83도 = v1 환산 21도, 보정표와 무관) -> rejudge_v2.csv
 .venv/bin/python scripts/analyze_real.py --csv results/real_eval/trials_v2.csv --out results/real_eval/summary_v2  # 표 2: 12/3 세션 안에서만 검정
 .venv/bin/python scripts/success_rule_sensitivity.py --csv results/real_eval/trials_v2.csv                        # -> success_rule_sensitivity_v2.md (12/2 표를 덮어쓰지 않음)
+.venv/bin/python scripts/eval_real.py --real --policy-prefix BCcond3 --conds C0raw C0sysid --positions 0 4 8 12 16 --grip-map configs/gripper_map_v2.yaml --tag _v2c0  # C0 기준점 (C1·C2 결과를 본 뒤 추가한 대조군)
+.venv/bin/python scripts/rejudge_real.py --csv results/real_eval/trials_v2c0.csv                                 # -> rejudge_v2c0.csv
+.venv/bin/python scripts/calib_place.py --real --check --check-regrasp         # 세션 전후 보정 점검 (로봇이 다시 집은 상자로 판정)
 .venv/bin/python scripts/compare_sessions.py                                   # 12/2 대 12/3: 같은 위치끼리 나란히 + 집게 지표 -> results/real_eval/session_compare.md
 .venv/bin/python scripts/summarize_1203.py                                     # 12/3 세션 표 (C0 기준점 포함, 치우침 보정 있음/없음) -> results/real_eval/session_1203.md
 .venv/bin/python scripts/plot_real_failures.py                                 # 보고서 그림: 실패 유형, 놓은 순간 위치 오차
 .venv/bin/python scripts/eval_epoch_c2env.py --jobs 8                          # 시뮬: 고른 에폭 대 60에폭, 최종 정책의 C2 환경 평가 -> results/epoch_c2env.md
-# 정책 체크포인트(BC 계열)는 독립 브랜치 topic-b-checkpoints: git fetch origin topic-b-checkpoints && git archive origin/topic-b-checkpoints checkpoints | tar x
+# 정책 체크포인트(BC 전체, PPO 최종본)는 독립 브랜치 topic-b-checkpoints: git fetch origin topic-b-checkpoints && git archive origin/topic-b-checkpoints checkpoints | tar x
 .venv/bin/python scripts/merge_final_trials.py                                 # (원자료 묶음, session 열 포함. 조건 간 검정에는 쓰지 않음) -> trials_final.csv
 .venv/bin/python scripts/sim_held_offset.py --conds BCcond3_C2 --tag _C2        # 시뮬: 쥔 동안 집게 읽음값 오차 민감도 (시드 10개) -> results/held_offset_C2.csv
 .venv/bin/python scripts/eval_sim_release_rule.py --conds BCcond3_C2 --tag _C2  # 시뮬: 실물과 같은 21도 놓기 규칙으로 평가 -> results/sim_release_rule_C2.csv
@@ -226,4 +264,6 @@ bash scripts/overnight_v3.sh                                                   #
 .venv/bin/python scripts/analyze_real.py                                       # Wilson CI, Fisher 검정, 실패 유형 -> results/real_eval/summary.md/.png
                                                                                #  + 시뮬 vs 실물 표/그래프 summary_sim_vs_real.md/.png (실물 기록이 없으면 실물 칸 비움)
 ```
-한계: [results/c2_measurement_limits.md](results/c2_measurement_limits.md)
+한계: [results/c2_measurement_limits.md](results/c2_measurement_limits.md), 전체: [docs/limitations.md](docs/limitations.md)
+
+시뮬의 가림 계산은 `configs/camera/extrinsics.yaml`(12/3 재보정)을 읽는다. 12/2까지의 시뮬 수치를 똑같이 다시 내려면 `extrinsics_1202.yaml`을 써야 한다.
