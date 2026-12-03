@@ -130,6 +130,8 @@ def main():
     ap.add_argument("--allow-load", action="store_true")
     ap.add_argument("--check", action="store_true",
                     help="보정 점검: 한 곳(19.5, 0)에만 놓고 지금 외부 보정으로 검출한 위치와 놓은 위치를 비교 (평가 세션 시작 전)")
+    ap.add_argument("--check-regrasp", action="store_true",
+                    help="--check와 함께: 같은 곳에 두 번 놓는다 (1회째 사람이 넣은 상자, 2회째 로봇이 다시 집은 상자). 판정은 2회째 = 보정 9점과 같은 방법 (2026-12-03)")
     ap.add_argument("--tag", default="run2", help="저장 이름 (화면 data/calib_place/{tag}/, 결과 results/place_calib_partial_{tag}.json)")
     ap.add_argument("--regrasp", choices=["user", "robot"], default=None,
                     help="다음 위치로 갈 때 상자를 다시 쥐는 방법. robot(기본): 놓은 자리에서 로봇이 다시 집음, user: 홈에서 사람이 집게에 다시 넣음 "
@@ -142,7 +144,7 @@ def main():
     TAG = args.tag
     if args.check:
         TAG = "check_" + time.strftime("%m%d_%H%M")
-        TARGETS[:] = [(0.195, 0.0)]
+        TARGETS[:] = [(0.195, 0.0)] * (2 if args.check_regrasp else 1)
     FRAME_DIR = PROJECT_ROOT / "data/calib_place" / TAG
     if real and not args.check and (PROJECT_ROOT / f"results/place_calib_partial_{TAG}.json").exists():
         raise SystemExit(f"results/place_calib_partial_{TAG}.json이 이미 있습니다. 다른 --tag를 쓰세요 (덮어쓰지 않음)")
@@ -331,14 +333,21 @@ def main():
         if not ok_rows:
             print("[점검] 검출 실패. 상자의 무늬 면이 위인지, 조명, 카메라를 확인하세요.")
             return
-        e = np.array(ok_rows[0]["det_minus_release_mm"])
+        if args.check_regrasp:
+            for r in ok_rows:
+                print(f"[점검] {'사람이 넣은 상자' if r['i'] == 0 else '로봇이 다시 집은 상자'}: {r['det_minus_release_mm']} mm (크기 {np.linalg.norm(r['det_minus_release_mm']):.1f})")
+            if ok_rows[-1]["i"] != 1:
+                print("[점검] 2회째(로봇이 다시 집은 상자) 검출 실패 -> 판정하지 않음")
+                return
+        e = np.array(ok_rows[-1]["det_minus_release_mm"])
         lim = 4.0   # 외부 보정의 한 점 빼고 예측 오차 최대 3.7 mm
         verdict = "정상" if np.linalg.norm(e) <= lim else "어긋남: 받침대나 카메라가 움직였을 수 있음. 보정을 다시 하세요"
         print(f"[점검] 검출 위치 - 놓은 위치 = {e.tolist()} mm (크기 {np.linalg.norm(e):.1f} mm, 기준 {lim} mm) -> {verdict}")
         p = PROJECT_ROOT / "results/calib_checks.json"
         hist = json.loads(p.read_text()) if p.exists() else []
         hist.append({"date": time.strftime("%Y-%m-%d %H:%M"), "det_minus_release_mm": e.tolist(), "norm_mm": float(np.linalg.norm(e)),
-                     "ok": bool(np.linalg.norm(e) <= lim), "release_grasp_point_m": ok_rows[0]["release_grasp_point_m"]})
+                     "ok": bool(np.linalg.norm(e) <= lim), "release_grasp_point_m": ok_rows[-1]["release_grasp_point_m"],
+                     **({"method": "check-regrasp", "user_insert_mm": ok_rows[0]["det_minus_release_mm"] if ok_rows[0]["i"] == 0 else None} if args.check_regrasp else {})})
         p.write_text(json.dumps(hist, indent=2, ensure_ascii=False))
         return
     rows_uv = [r for r in rows if "uv_center" in r]
