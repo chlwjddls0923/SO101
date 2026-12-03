@@ -1,7 +1,7 @@
 # SO:Real 주제 B: Sim-to-Real Gap 측정과 보정 (MuJoCo, SO-101)
 
-MuJoCo에서 PPO로 학습한 pick and place 정책을 실물 SO-101로 zero-shot 이전했을 때의 성공률 하락을 측정하고,
-도메인 랜덤화(DR) 조건 C0(없음) / C1(추측 범위) / C2(주제 A 실측 분포)를 비교한다.
+MuJoCo에서 조건별 행동 복제(BC)로 학습한 pick and place 정책을 실물 SO-101로 zero-shot 이전했을 때의 성공률 하락을 측정하고,
+도메인 랜덤화(DR) 조건 C0(없음) / C1(추측 범위) / C2(이 프로젝트에서 측정하거나 정합으로 정한 분포, 물체 마찰만 C1과 같은 추측값)를 비교한다.
 작업 지시서: [topicB_sim2real_plan.md](topicB_sim2real_plan.md)
 
 ## 폴더 구조
