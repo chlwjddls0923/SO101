@@ -18,6 +18,7 @@ MuJoCo에서 조건별 행동 복제(BC)로 학습한 pick and place 정책을 �
 
 | 읽을 문서 | 내용 |
 |---|---|
+| [results/report/SO101_sim2real_report.pdf](results/report/SO101_sim2real_report.pdf), [docx](results/report/SO101_sim2real_report.docx), [md 원문](results/report/report.md) | 최종 보고서 |
 | [results/report_draft.md](results/report_draft.md) | 보고서 초안 |
 | [docs/limitations.md](docs/limitations.md) | 한계 전체 |
 | [docs/success_rule.md](docs/success_rule.md) | 성공 판정 규칙과 정한 시점 |
