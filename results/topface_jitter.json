@@ -1,0 +1,107 @@
+[
+  {
+    "label": "still_temp_ref",
+    "frames": 90,
+    "detected": 90,
+    "inliers_median": 44.0,
+    "frame": "camera (px -> mm at depth)",
+    "n": 90,
+    "std_x_mm": 0.11056169389246476,
+    "std_y_mm": 0.12282384181707567,
+    "std_yaw_deg": 0.44066591379108466,
+    "date": "2026-12-01 21:12"
+  },
+  {
+    "label": "still_user_ref",
+    "frames": 90,
+    "detected": 90,
+    "inliers_median": 55.5,
+    "frame": "camera (px -> mm at depth)",
+    "n": 90,
+    "std_x_mm": 0.1691100773380464,
+    "std_y_mm": 0.15053927282489685,
+    "std_yaw_deg": 0.3253347583644222,
+    "date": "2026-12-01 21:18"
+  },
+  {
+    "label": "still_user_ref_refined",
+    "frames": 90,
+    "detected": 90,
+    "inliers_median": 58.0,
+    "frame": "camera (px -> mm at depth)",
+    "n": 90,
+    "std_x_mm": 0.23287808920974992,
+    "std_y_mm": 0.2350295702220676,
+    "std_yaw_deg": 0.33734321501659925,
+    "date": "2026-12-01 21:20"
+  },
+  {
+    "label": "still_tiles_grid",
+    "frames": 90,
+    "detected": 90,
+    "inliers_median": 31.0,
+    "frame": "camera (px -> mm at depth)",
+    "n": 90,
+    "std_x_mm": 0.24736756952377362,
+    "std_y_mm": 0.38263196057727494,
+    "std_yaw_deg": 0.9845297525295097,
+    "date": "2026-12-01 21:39"
+  },
+  {
+    "label": "still_tiles_grid_median5",
+    "frames": 90,
+    "detected": 90,
+    "inliers_median": 27.0,
+    "frame": "camera (px -> mm at depth)",
+    "n": 90,
+    "std_x_mm": 0.2346253869677975,
+    "std_y_mm": 0.3078211684975221,
+    "std_yaw_deg": 0.7120640476772925,
+    "median5": {
+      "n": 90,
+      "std_x_mm": 0.08930255889929856,
+      "std_y_mm": 0.1276686516410925,
+      "std_yaw_deg": 0.2793298739535434
+    },
+    "max_dev_mm": 1.4926449761227842,
+    "date": "2026-12-01 21:45"
+  },
+  {
+    "label": "still",
+    "frames": 90,
+    "detected": 90,
+    "inliers_median": 25.5,
+    "frame": "camera (px -> mm at depth)",
+    "n": 90,
+    "std_x_mm": 0.4959955821674054,
+    "std_y_mm": 0.37022548953152135,
+    "std_yaw_deg": 0.7752178632148704,
+    "median5": {
+      "n": 90,
+      "std_x_mm": 0.077180474380758,
+      "std_y_mm": 0.17331959186501433,
+      "std_yaw_deg": 0.43393898622961385
+    },
+    "max_dev_mm": 2.9004086527654533,
+    "date": "2026-12-01 21:48"
+  },
+  {
+    "label": "ref_1_position",
+    "frames": 90,
+    "detected": 90,
+    "inliers_median": 63.0,
+    "frame": "camera (px -> mm at depth)",
+    "n": 90,
+    "std_x_mm": 0.19810566490650675,
+    "std_y_mm": 0.1877741588592714,
+    "std_yaw_deg": 0.3368409240632861,
+    "median5": {
+      "n": 90,
+      "std_x_mm": 0.10059844837523768,
+      "std_y_mm": 0.07103290601455321,
+      "std_yaw_deg": 0.152782396782594
+    },
+    "max_dev_mm": 1.064918702289902,
+    "date": "2026-12-02 00:11"
+  }
+]

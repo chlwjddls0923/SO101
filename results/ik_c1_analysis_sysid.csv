@@ -1,0 +1,10 @@
+setting,n,success_rate,n_success,n_reach,n_grasp,n_drop,n_other,n_perception
+C0 (DR 없음),200,1.0,200,0,0,0,0,0
+C1 전체,200,0.4,80,95,2,4,19,0
+C1 중 joint_offset만,200,0.625,125,58,0,0,17,0
+C1 중 object_pos_error만,200,0.995,199,1,0,0,0,0
+C1 중 obs_noise만,200,0.53,106,77,2,1,14,0
+C1 중 friction_scale만,200,1.0,200,0,0,0,0,0
+C1 중 control_delay만,200,1.0,200,0,0,0,0,0
+C1 중 kp_scale만,200,1.0,200,0,0,0,0,0
+오라클: C1에서 관절 오프셋·관측 노이즈 제외 (물리 조건만),200,1.0,200,0,0,0,0,0

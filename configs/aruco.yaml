@@ -1,0 +1,21 @@
+# 물체 검출 / 카메라 외부 보정 설정
+# 2026-12-01 변경: 마커 대신 상자 윗면 인쇄 무늬(대각선, CE/RoHS, 로고)를 특징점(ORB)+호모그래피로 검출 (envs/topface.py)
+#   정지 흔들림 실측 0.15 mm / 0.39 deg (90프레임, 2026-12-01). ArUco는 대체 경로로 남겨 둠
+detector: topface                            # topface | aruco
+topface:
+  ref_dir: configs/topface                   # ref.png, ref.yaml (scripts/topface_ref.py로 생성)
+  median_frames: 5                           # 최근 프레임 중앙값 (튀는 프레임 제거, 지연 약 70 ms)
+  top_height_m: 0.057                        # 테이블 위 상자 윗면 높이 (세워 놓음: 3.8x5.7 면이 위). 위치 = 이미지 광선과 이 평면의 교점
+dictionary: DICT_4X4_50
+cube_marker:   {id: 1, size_m: 0.035,        # 상자(5.7x3.8x5.7 cm) 윗면 가운데에 손으로 그림 (칸 5.83 mm x 6). 마커 중심 = 윗면 중심
+                up_along: outward_radial}    # 마커 1줄(위쪽)이 로봇에서 먼 쪽 = 3.8 cm 변 방향. 마커 +y = 상자 yaw
+ref_marker:    {id: 0, size_m: 0.050,        # (사용 안 함: 2026-12-01부터 외부 보정은 로봇 핸드-아이 방식 scripts/calib_handeye.py)
+                center_xy_m: [0.20, -0.17],  # 로봇 베이스 좌표 (sim과 같은 좌표계)
+                up_along_robot: "+x"}        # 인쇄된 마커의 위쪽(화살표)이 로봇 +x(정면)를 향하게 붙인다. OpenCV 마커 좌표: +y = 위쪽 -> 로봇 +x, +x = 오른쪽 -> 로봇 -y
+charuco:       {squares_x: 5, squares_y: 7, square_m: 0.030, marker_m: 0.022, first_id: 10}  # 렌즈(내부) 보정용
+cube_center_below_top_m: 0.0285              # 마커(윗면 중심)에서 물체 중심까지 = 상자 높이 5.7 cm의 절반. 큐브 마커는 상자 윗면 가운데에
+camera:
+  index: 0                                   # TBD: 실제 설치 후 lerobot-find-cameras opencv 로 확인
+  width: 1280
+  height: 720
+  intrinsics_file: configs/camera/intrinsics.yaml   # scripts/calib_camera.py 결과 (아직 없음)

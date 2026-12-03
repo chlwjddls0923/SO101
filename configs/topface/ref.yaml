@@ -1,0 +1,20 @@
+corners_px:
+- - 585.8
+  - 466.8
+- - 663.0
+  - 463.0
+- - 665.5
+  - 574.0
+- - 582.4
+  - 577.2
+patch_origin_px:
+- 542
+- 424
+short_m: 0.038
+long_m: 0.057
+mirrored: false
+method: orb
+upscale: 2.0
+min_inliers: 12
+note: A->B = 짧은 변(3.8 cm) = 상자 yaw 방향. scripts/topface_ref.py (2026-12-01 사용자 클릭,
+  C/D 순서 자동 정렬) / B, C는 밝기 경계로 바깥 가장자리에 맞춤(흰 여백 포함)

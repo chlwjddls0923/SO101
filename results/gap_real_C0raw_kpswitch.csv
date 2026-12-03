@@ -1,0 +1,11 @@
+cond,seed,variant,n,rule21_rate,native_rate
+BCcond3_C0raw,seed0,kpswitch,60,1.0,1.0
+BCcond3_C0raw,seed1,kpswitch,60,0.9,0.9
+BCcond3_C0raw,seed2,kpswitch,60,1.0,1.0
+BCcond3_C0raw,seed3,kpswitch,60,0.95,0.95
+BCcond3_C0raw,seed4,kpswitch,60,0.95,0.95
+BCcond3_C0raw,seed5,kpswitch,60,0.95,0.95
+BCcond3_C0raw,seed6,kpswitch,60,1.0,1.0
+BCcond3_C0raw,seed7,kpswitch,60,1.0,1.0
+BCcond3_C0raw,seed8,kpswitch,60,0.95,0.95
+BCcond3_C0raw,seed9,kpswitch,60,1.0,1.0

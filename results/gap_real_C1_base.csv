@@ -1,0 +1,11 @@
+cond,seed,variant,n,rule21_rate,native_rate
+BCcond3_C1,seed0,base,60,0.8,0.8
+BCcond3_C1,seed1,base,60,0.75,0.7
+BCcond3_C1,seed2,base,60,0.7,0.7
+BCcond3_C1,seed3,base,60,0.6,0.6
+BCcond3_C1,seed4,base,60,0.75,0.75
+BCcond3_C1,seed5,base,60,0.85,0.8
+BCcond3_C1,seed6,base,60,0.65,0.65
+BCcond3_C1,seed7,base,60,0.85,0.9
+BCcond3_C1,seed8,base,60,0.8,0.8
+BCcond3_C1,seed9,base,60,0.8,0.8

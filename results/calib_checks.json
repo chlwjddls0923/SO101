@@ -1,0 +1,101 @@
+[
+  {
+    "date": "2026-12-02 15:58",
+    "det_minus_release_mm": [
+      3.15,
+      -0.42
+    ],
+    "norm_mm": 3.1778766495885264,
+    "ok": true,
+    "release_grasp_point_m": [
+      0.19277,
+      -0.00069,
+      0.02348
+    ]
+  },
+  {
+    "date": "2026-12-03 13:23",
+    "det_minus_release_mm": [
+      4.59,
+      -2.35
+    ],
+    "norm_mm": 5.156607411855202,
+    "ok": false,
+    "release_grasp_point_m": [
+      0.19253,
+      -0.00088,
+      0.02346
+    ]
+  },
+  {
+    "date": "2026-12-03 13:37",
+    "det_minus_release_mm": [
+      4.51,
+      -0.22
+    ],
+    "norm_mm": 4.515362665390234,
+    "ok": false,
+    "release_grasp_point_m": [
+      0.19253,
+      -0.00041,
+      0.02346
+    ]
+  },
+  {
+    "date": "2026-12-03 13:56",
+    "det_minus_release_mm": [
+      1.61,
+      0.5
+    ],
+    "norm_mm": 1.685852899869974,
+    "ok": true,
+    "release_grasp_point_m": [
+      0.19432,
+      0.00052,
+      0.02615
+    ],
+    "method": "check-regrasp",
+    "user_insert_mm": [
+      2.64,
+      0.5
+    ]
+  },
+  {
+    "date": "2026-12-03 15:04",
+    "det_minus_release_mm": [
+      1.47,
+      -2.64
+    ],
+    "norm_mm": 3.0216717227389216,
+    "ok": true,
+    "release_grasp_point_m": [
+      0.19391,
+      0.0008,
+      0.02611
+    ],
+    "method": "check-regrasp",
+    "user_insert_mm": [
+      0.64,
+      0.25
+    ]
+  },
+  {
+    "date": "2026-12-03 15:31",
+    "det_minus_release_mm": [
+      1.3,
+      -1.91
+    ],
+    "norm_mm": 2.310432859877127,
+    "ok": true,
+    "release_grasp_point_m": [
+      0.19541,
+      0.00082,
+      0.02698
+    ],
+    "method": "check-regrasp",
+    "user_insert_mm": [
+      0.06,
+      -1.23
+    ]
+  }
+]

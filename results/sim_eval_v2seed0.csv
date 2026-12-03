@@ -1,0 +1,5 @@
+cond,seed,eval_env,n,successes,success_rate,final_err_mm_median,fail_perception,fail_reach,fail_grasp,fail_drop,fail_other
+C0sysid,seed0,C0,200,200,1.0,4.441052791278055,0,0,0,0,0
+C0sysid,seed0,C1,200,0,0.0,162.99782338213038,0,200,0,0,0
+C1,seed0,C0,200,180,0.9,13.185182178251496,0,20,0,0,0
+C1,seed0,C1,200,21,0.105,156.6869272619232,0,74,13,38,54

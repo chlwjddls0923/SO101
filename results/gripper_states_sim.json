@@ -1,0 +1,75 @@
+{
+  "date": "2026-12-02 16:59",
+  "mode": "sim",
+  "a_open": [
+    {
+      "cmd_deg": 99.99999702094436,
+      "meas_deg": 99.91977911720997,
+      "std_deg": 0.014839890170293711
+    },
+    {
+      "cmd_deg": 99.99999702094436,
+      "meas_deg": 99.91908436991015,
+      "std_deg": 0.0149736699041965
+    },
+    {
+      "cmd_deg": 99.99999702094436,
+      "meas_deg": 99.91908436844209,
+      "std_deg": 0.014973670051195046
+    }
+  ],
+  "b_empty_close": [
+    {
+      "blocked_deg": null,
+      "hold_cmd_deg": -9.999832398418258,
+      "meas_deg": -9.880078486224836,
+      "std_deg": 0.02403275986255977
+    },
+    {
+      "blocked_deg": null,
+      "hold_cmd_deg": -9.999832398418258,
+      "meas_deg": -9.880078354267784,
+      "std_deg": 0.024032772412216057
+    },
+    {
+      "blocked_deg": null,
+      "hold_cmd_deg": -9.999832398418258,
+      "meas_deg": -9.880078354247898,
+      "std_deg": 0.024032772414020943
+    }
+  ],
+  "c_box": [
+    {
+      "blocked_deg": null,
+      "hold_cmd_deg": 3.29618741528249e-46,
+      "meas_deg": 17.10100148345759,
+      "std_deg": 0.03894612283564876
+    },
+    {
+      "blocked_deg": null,
+      "hold_cmd_deg": 3.29618741528249e-46,
+      "meas_deg": 17.10769228841891,
+      "std_deg": 0.03820421605227796
+    },
+    {
+      "blocked_deg": null,
+      "hold_cmd_deg": 3.29618741528249e-46,
+      "meas_deg": 17.102045666307934,
+      "std_deg": 0.027508912785676437
+    }
+  ],
+  "summary": {
+    "a_open": {
+      "meas_mean_deg": 99.91931595185407,
+      "blocked_mean_deg": null
+    },
+    "b_empty_close": {
+      "meas_mean_deg": -9.88007839824684,
+      "blocked_mean_deg": null
+    },
+    "c_box": {
+      "meas_mean_deg": 17.103579812728142,
+      "blocked_mean_deg": null
+    }
+  }
+}

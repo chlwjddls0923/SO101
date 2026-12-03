@@ -1,0 +1,47 @@
+# Python / 환경
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# 학습 산출물 (커밋하지 않음)
+checkpoints/
+runs/
+wandb/
+*.tfevents.*
+events.out.tfevents.*
+outputs/
+results/*.log
+
+# 영상 / 대용량 데이터
+*.mp4
+data/raw/
+data/lerobot/
+data/datasets/
+
+# 외부 저장소 전체 클론 (필요한 SO-101 모델만 third_party/robotstudio_so101 로 복사해 커밋)
+third_party/mujoco_menagerie/
+
+# 개인정보가 들어 있는 팀 계획서 (공개 레포에 올리지 않음)
+서식_*.pdf
+*.pdf
+
+# 비밀 정보
+.env
+*.token
+
+# IK 시연 데이터 (scripts/collect_demos.py로 재생성 가능)
+data/demos/
+
+# 정합 재생 원자료 중 dry-run 결과는 커밋하지 않음
+results/replay/*_dryrun.npz
+
+# 학습 로그
+logs/
+
+# 보정 화면 (방이 찍힘)
+data/calib_place/
+
+# 실물 평가 시행별 기록 (용량 큼)
+data/real_eval/

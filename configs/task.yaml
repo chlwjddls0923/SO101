@@ -1,0 +1,64 @@
+# 작업 정의 (계획서 3절). "TBD"로 표시한 값은 계획서의 [ ] 값 또는 계획서에 없던 임시 기본값이다.
+model:
+  mjcf: third_party/robotstudio_so101/so101.xml
+  physics_timestep: 0.0041666667   # 1/240 s -> 30 Hz 제어에서 substep 8회
+  # 4-3 정합 결과 (results/alignment.md): 실물 8개 궤적에 맞춘 값. 시뮬 지연은 0 (낮은 kp + 마찰이 실물 지연과 처짐을 재현)
+  actuator_kp_scale: 0.03          # Menagerie kp 998.22 x 0.03 = 29.9
+  joint_frictionloss_scale: 5.0    # Menagerie 0.052 x 5 = 0.26 Nm
+joints: [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll, gripper]
+grasp_point_local: [0.014, 0.0, -0.093]   # gripper 바디 좌표계의 파지점. 상자(반지름 방향 3.8 cm) 중심: 고정 날(x -0.008)에서 1.9 cm + 여유 3 mm, 끝에서 8 mm 위
+
+control:
+  hz: 30                      # TBD [30] Hz
+  # 행동 1.0당 관절 변화량 (rad/step). 실물 평가 속도 제한 30 deg/s (= robot.yaml 60 deg/s x speed 0.5)에 맞춤: 30/30 Hz = 1 deg/step
+  max_delta_rad: [0.017453, 0.017453, 0.017453, 0.017453, 0.017453, 0.017453]
+  home_qpos: [0.0, -0.8, 0.6, 0.9, 0.0, 1.0]            # 시작 자세 (rad): 정합 시작 자세 Q0 (파지점 높이 15 cm). 키 큰 상자를 출발 때 치지 않게 (2026-12-01)
+
+episode:
+  time_limit_s: 20            # TBD [20] s
+
+table:
+  height: 0.0                 # 로봇 베이스 바닥 = 테이블 면 (z=0)
+
+cube:                         # 평가 물체: STS3215 모터를 넣은 상자 (2026-12-01, 모든 시행 동일)
+  size_m: [0.038, 0.057, 0.057]   # [반지름 방향(집게가 잡는 폭), 접선 방향, 높이]. 실물 5.7 x 3.8 x 5.7 cm
+  mass: 0.0725                # 추정 65~80 g의 가운데. 실측하면 교체
+  yaw_mode: radial            # 3.8 cm 변이 베이스 회전축 P에서 바깥으로 향하는 선과 나란하게 (집게가 반지름 방향으로 닫힘)
+  pan_axis_xy: [0.0388, 0.0]  # P (로봇 좌표, m)
+  yaw_jitter_deg: [-10, 10]   # 학습 시 반지름 방향에 더하는 회전 오차. 평가 시 0
+  friction: [1.0, 0.005, 0.0001]
+  rgba: [0.9, 0.2, 0.2, 1.0]
+
+workspace:                    # 학습 시 큐브 초기 위치를 뽑는 영역 (m, 로봇 베이스 기준). 임시 기본값
+  x: [0.13, 0.24]          # 2026-12-01: 0.26 -> 0.24 (평가 격자와 함께 축소)
+  y: [-0.10, 0.10]
+  min_dist_to_goal: 0.06
+
+goal:                         # 목표 구역 중심 (m). 임시 기본값
+  pos: [0.20, 0.16]
+
+success:
+  tol_xy: 0.02                # TBD +-[2] cm (x, y 각각)
+  gripper_open_min: 0.6       # 그리퍼 관절이 이 값(rad) 이상이면 '열림'. 임시 기본값
+  max_height_above_rest: 0.01 # 큐브가 테이블에 놓여 있어야 함
+  require_lift_m: 0.01        # 에피소드 중 한 번 이상 큐브가 1 cm 이상 들려야 성공 (밀어 넣기 제외). null이면 조건 없음
+
+failure:                      # 계획서 5절. 순서대로 판정
+  perception_err_m: 0.015     # TBD [1.5] cm
+  perception_window_s: 0.5    # 인식 오차는 시작 후 이 시간 동안의 평균 검출 오차로 판정
+  reach_dist_m: 0.01          # TBD [1] cm (그리퍼 파지점 ~ 큐브 중심)
+  grasp_lift_m: 0.02          # TBD [2] cm
+  gripper_closed_max: 0.35    # 그리퍼 관절이 이 값(rad) 이하이면 '닫힘'. 임시 기본값
+
+reward:                       # 단계형 보상 계수
+  reach: 1.0
+  reach_scale: 10.0
+  grasp: 1.0                  # 양쪽 집게날 접촉 또는 큐브가 grasp_reward_lift_m 이상 들렸을 때만
+  grasp_reward_lift_m: 0.01
+  lift: 2.0
+  lift_target_m: 0.05
+  place: 2.0
+  place_scale: 10.0
+  success_bonus: 20.0
+  success_remaining_steps_coef: 1.0   # 성공 시 + coef x (reach+grasp+lift+place) x 남은 스텝 수
+  action_penalty: 0.01

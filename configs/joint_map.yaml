@@ -1,0 +1,29 @@
+# 실물(LeRobot so101_follower, use_degrees=True) <-> 시뮬(MJCF, rad) 관절 변환.
+# 몸체 관절: sim_deg = sign * real_deg + offset_deg
+# 그리퍼:   real 0~100 (RANGE_0_100) <-> sim [sim_closed_rad, sim_open_rad] 선형
+#
+# 2026-12-01 실물 확인 (soreal_follower, 토크 끈 상태에서 손으로 자세를 잡고 scripts/read_joints.py로 읽음)
+# 방향(+)은 '로봇 뒤에서 앞(+x)을 볼 때' 기준. 시뮬 기준은 MJCF 순기구학으로 계산.
+#   1 shoulder_pan : 오른쪽으로 돌리면 +43.4 deg (시뮬 + = 오른쪽)        -> sign +1
+#                    베이스를 정면에 맞췄을 때 real 8.5 deg              -> offset -8.5
+#   2 shoulder_lift: 앞으로 기울이면 +42 deg (시뮬 + = 앞으로)           -> sign +1
+#   3 elbow_flex   : 아래팔을 아래로 내리면 +43 deg (시뮬 + = 아래로)    -> sign +1
+#   4 wrist_flex   : 집게를 아래로 꺾으면 +60 deg (시뮬 + = 아래로)      -> sign +1
+#   5 wrist_roll   : real 0 에서 움직이는 날이 로봇 왼쪽, 시뮬 0 에서는 위쪽.
+#                    날을 위로 돌리면 real -96.9 deg (시뮬에서도 왼쪽->위는 - 방향) -> sign +1, offset +90
+#                    (측정값 기준이면 +96.9. 두 기준 자세가 눈대중이라 90으로 두고, 4-3 정합에서 재확인)
+#   6 gripper      : 완전히 닫음 real 0.3, 완전히 엶 real 99.9. 캘리브레이션 범위 1422 tick = 125.0 deg
+#                    real 0 -> 시뮬 닫힘(-0.17453 rad, 두 날이 거의 닿음), real 100 -> 닫힘 + 125 deg
+# 가운데 자세에서 lift/elbow/wrist_flex는 real 2~7 deg로 0에 가까웠다. 시뮬 0 자세와의 정확한 차이는
+# 눈대중으로 잴 수 없어 offset 0으로 두고, 4-3 궤적 정합에서 추정한다(TBD).
+joints:
+  shoulder_pan:  {sign: 1, offset_deg: -8.5}
+  shoulder_lift: {sign: 1, offset_deg: 0.0}
+  elbow_flex:    {sign: 1, offset_deg: 0.0}
+  wrist_flex:    {sign: 1, offset_deg: 0.0}
+  wrist_roll:    {sign: 1, offset_deg: 90.0}
+gripper:
+  real_closed: 0.0
+  real_open: 100.0
+  sim_closed_rad: -0.17453
+  sim_open_rad: 2.00713     # -0.17453 + deg2rad(125.0). 시뮬 관절 범위(최대 1.745)를 넘는 값은 사용 시 잘라낸다

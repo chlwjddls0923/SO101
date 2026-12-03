@@ -1,0 +1,1 @@
+mujoco_menagerie commit 79a68d43c43bf2a2b281495be4c0fe7759506db2 (2026-11-27) 의 robotstudio_so101 폴더를 그대로 복사함. Apache-2.0 (LICENSE 참고)

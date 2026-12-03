@@ -1,0 +1,19 @@
+corners_px:
+- - 503.0
+  - 423.0
+- - 567.4000244140625
+  - 414.6000061035156
+- - 586.7999877929688
+  - 514.4000244140625
+- - 511.3999938964844
+  - 526.4000244140625
+patch_origin_px:
+- 463
+- 374
+short_m: 0.038
+long_m: 0.057
+mirrored: false
+method: orb
+upscale: 2.0
+min_inliers: 12
+note: A->B = 짧은 변(3.8 cm) = 상자 yaw 방향. scripts/topface_ref.py

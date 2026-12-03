@@ -1,0 +1,44 @@
+# 4-4 정책 학습. 세 조건 모두 같은 값을 쓴다.
+total_timesteps: 2000000     # TBD [2M]
+seeds: [0, 1, 2, 3, 4]       # 2026-12-01: 3 -> 5개 (검정력)
+n_envs: 8                    # SubprocVecEnv 병렬 환경 수 (M4 10코어 기준)
+device: cpu
+task_config: configs/task.yaml   # 기본 작업 설정(정합 값). 조건별로 task를 바꾸려면 아래 task_overrides
+task_overrides:
+  C0raw: configs/task_raw.yaml   # 동역학만 정합 전 값
+conditions:                # 이름 -> DR 설정. 체크포인트: checkpoints/{이름}/seed{n}
+  C0raw: configs/dr/c0.yaml
+  C0sysid: configs/dr/c0.yaml
+  C1: configs/dr/c1_guess.yaml
+  C2: configs/dr/c2_measured.yaml
+  C2prov: configs/dr/c2_provisional.yaml   # 임시 C2 (실측 전, scripts/build_c2_provisional.py)
+normalize_obs: true          # VecNormalize (통계는 체크포인트와 함께 저장, 실물 평가에서도 사용)
+normalize_reward: true
+checkpoint_every: 500000
+validation:                  # 최고 체크포인트 선택용 (2026-12-01 v2). 평가 격자 20곳은 최종 평가에만 사용
+  every: 100000
+  episodes: 100              # 자기 조건 환경, 학습 분포의 랜덤 위치(고정 시드 20000+k)
+curriculum:                  # DR 커리큘럼 (2026-12-01 v2). 같은 BC 출발점 유지
+  conditions: [C1, C2]
+  ramp_frac: 0.5             # TBD [처음 50%] 스텝 동안 0 -> 목표 범위로 선형
+init:                        # BC 초기화 (세 조건 모두 같은 체크포인트에서 시작)
+  checkpoint: checkpoints/BC   # null이면 무작위 초기화
+  critic_warmup_steps: 200000  # 처음 이 스텝 동안 actor(평균, log_std)를 고정하고 critic만 학습
+ppo:
+  learning_rate: 0.00003       # v2 (v1 1e-4에서 BC 대비 성능 하락)
+  target_kl: 0.01              # v2 (v1 0.02)
+  n_steps: 512
+  batch_size: 1024
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.1             # v2 (v1 0.2)
+  ent_coef: 0.0
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  policy_kwargs:
+    net_arch: {pi: [256, 256], vf: [256, 256]}
+    log_std_init: -2.5         # BC 초기화 시 configs/bc.yaml init_log_std 값으로 덮어씀
+switch_rule:                 # 4-4 전환 기준
+  deadline: "2026-12-03"     # TBD [12/3]
+  min_c0_sim_success: 0.80   # TBD [80]%

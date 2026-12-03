@@ -1,0 +1,99 @@
+{
+  "env": "C1",
+  "BCcond_C0raw": {
+    "episodes": 500,
+    "success_rate": 0.732,
+    "outcomes": {
+      "success": 366,
+      "reach": 64,
+      "other": 48,
+      "grasp": 5,
+      "drop": 17
+    },
+    "abs_action_mean": {
+      "pan": 0.5910000205039978,
+      "lift": 0.5809999704360962,
+      "elbow": 0.6309999823570251,
+      "wflex": 0.6050000190734863,
+      "roll": 0.12999999523162842,
+      "grip": 0.3700000047683716
+    },
+    "abs_action_p90": {
+      "pan": 1.0,
+      "lift": 1.0,
+      "elbow": 1.0,
+      "wflex": 1.0,
+      "roll": 0.2720000147819519,
+      "grip": 0.9980000257492065
+    },
+    "saturated_frac": {
+      "pan": 0.302,
+      "lift": 0.264,
+      "elbow": 0.276,
+      "wflex": 0.272,
+      "roll": 0.004,
+      "grip": 0.107
+    },
+    "first_close_s_median": 3.966666666666667,
+    "never_closed_frac": 0.12,
+    "min_grasp_obj_dist_cm_median": 0.3029097554692359,
+    "episode_len_s_median": 10.666666666666666
+  },
+  "BCcond_C1": {
+    "episodes": 500,
+    "success_rate": 0.406,
+    "outcomes": {
+      "other": 64,
+      "reach": 195,
+      "success": 203,
+      "drop": 25,
+      "grasp": 13
+    },
+    "abs_action_mean": {
+      "pan": 0.164000004529953,
+      "lift": 0.2029999941587448,
+      "elbow": 0.3179999887943268,
+      "wflex": 0.4099999964237213,
+      "roll": 0.03200000151991844,
+      "grip": 0.2720000147819519
+    },
+    "abs_action_p90": {
+      "pan": 0.621999979019165,
+      "lift": 0.5950000286102295,
+      "elbow": 0.9610000252723694,
+      "wflex": 1.0,
+      "roll": 0.06400000303983688,
+      "grip": 0.7279999852180481
+    },
+    "saturated_frac": {
+      "pan": 0.054,
+      "lift": 0.046,
+      "elbow": 0.075,
+      "wflex": 0.133,
+      "roll": 0.0,
+      "grip": 0.04
+    },
+    "first_close_s_median": 4.083333333333333,
+    "never_closed_frac": 0.34,
+    "min_grasp_obj_dist_cm_median": 0.9441405244004683,
+    "episode_len_s_median": 20.0
+  },
+  "demo_abs_action_mean": {
+    "C0raw (_v1)": {
+      "pan": 0.4269999861717224,
+      "lift": 0.4300000071525574,
+      "elbow": 0.6140000224113464,
+      "wflex": 0.5339999794960022,
+      "roll": 0.24400000274181366,
+      "grip": 0.5120000243186951
+    },
+    "C1 (_v1)": {
+      "pan": 0.4020000100135803,
+      "lift": 0.40299999713897705,
+      "elbow": 0.5690000057220459,
+      "wflex": 0.578000009059906,
+      "roll": 0.2460000067949295,
+      "grip": 0.4830000102519989
+    }
+  }
+}

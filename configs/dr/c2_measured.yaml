@@ -1,0 +1,88 @@
+# C2: 실측 분포 DR (scripts/build_c2.py로 생성, 직접 고치지 말 것)
+# 원자료: data/c2_measured/ (검출률 1.000), results/place_calib.json (9점), 관절 반복 10회 (2026-12-02 16:14)
+# obs_bias: 외부 보정 한 점 빼고 예측 오차의 축별 표준편차 [1.65, 1.92, 0.0] mm, 평균 0.
+#   한계: 외부 보정이 순기구학 기준이라 관절 오프셋 오차가 카메라 편향에 섞이고, 편향의 평균은 알 수 없다(보정에서 0으로 맞춰짐)
+# obs_noise: 위치별 프레임 간 흩어짐(풀링). object_pos_error: 배치 화면 보고 놓은 사람 배치 오차(검출 기준)
+# joint_offset 표준편차 = 실물 반복 [0.367, 0.877, 1.196, 0.556, 0.448, 0.0] 에서 정합 시뮬 [0.383, 0.341, 0.304, 0.264, 0.264, 0.016] 를 뺀 나머지
+# kp_scale은 정합 실측(빈손~상자) 범위, control_delay는 정합 맞춤 측정 0~33 ms (임시 C2와 같음), friction_scale은 측정하지 않아 C1과 같다
+name: C2
+params:
+  obs_bias:
+    per_axis:
+    - type: normal
+      mean: 0.0
+      std: 1.6526112338919032
+      unit: mm
+    - type: normal
+      mean: 0.0
+      std: 1.9174037193880658
+      unit: mm
+    - type: normal
+      mean: 0.0
+      std: 1.0e-06
+      unit: mm
+  obs_noise:
+    per_axis:
+    - type: normal
+      mean: 0.0
+      std: 0.174
+      unit: mm
+    - type: normal
+      mean: 0.0
+      std: 0.275
+      unit: mm
+    - type: normal
+      mean: 0.0
+      std: 1.0e-06
+      unit: mm
+  object_pos_error:
+    per_axis:
+    - type: normal
+      mean: 0.0
+      std: 1.61
+      unit: mm
+    - type: normal
+      mean: 0.0
+      std: 1.6
+      unit: mm
+  joint_offset:
+    per_axis:
+    - type: normal
+      mean: 0.0
+      std: 1.0e-06
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 0.8079900989492382
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 1.1567194992737002
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 0.4893260671576777
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 0.3619502728276358
+      unit: deg
+    - type: normal
+      mean: 0.0
+      std: 1.0e-06
+      unit: deg
+  friction_scale:
+    type: uniform
+    low: 0.5
+    high: 1.5
+    unit: scale
+  control_delay:
+    type: uniform
+    low: 0.0
+    high: 33.0
+    unit: ms
+  kp_scale:
+    type: uniform
+    low: 0.67
+    high: 1.0
+    unit: scale
