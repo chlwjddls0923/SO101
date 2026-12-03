@@ -53,6 +53,11 @@ def sim_reference(prefix: str, policies: dict) -> pd.DataFrame:
         seed = policies.get(c) or (pick_seed(c, prefix).name if pick_seed(c, prefix) else None)
         dep = g[g.seed == seed]
         k, n = (int(dep.successes.iloc[0]), int(dep.n.iloc[0])) if len(dep) else (np.nan, np.nan)
+        div = 1
+        if len(dep):   # DR/노이즈가 없는 결정론적 환경이라 같은 위치의 3회 반복은 완전히 같은 결과 -> 유효 시행은 위치 20곳 (2026-12-03 감사)
+            fl = [int(dep[f"fail_{t}"].iloc[0]) for t in FTYPES]
+            assert n == 60 and all(x % 3 == 0 for x in [k, *fl]), (c, k, n, fl)
+            div, k, n = 3, k // 3, n // 3
         lo, hi = wilson(k, n) if len(dep) else (np.nan, np.nan)
         v = g.success_rate.to_numpy()
         b = np.median(rng.choice(v, (10000, len(v))), 1)
@@ -62,7 +67,7 @@ def sim_reference(prefix: str, policies: dict) -> pd.DataFrame:
                      "seed_min": float(v.min()), "seed_max": float(v.max()), "n_seeds": len(v),
                      "occluded_frac": float(dep.occluded_frac.iloc[0]) if len(dep) else np.nan,
                      "fk_hold_frac": float(dep.fk_hold_frac.iloc[0]) if len(dep) else np.nan,
-                     **{f"sim_fail_{t}": int(dep[f"fail_{t}"].iloc[0]) if len(dep) else 0 for t in FTYPES}})
+                     **{f"sim_fail_{t}": int(dep[f"fail_{t}"].iloc[0]) // div if len(dep) else 0 for t in FTYPES}})
     return pd.DataFrame(rows)
 
 
@@ -74,7 +79,7 @@ def sim_vs_real(prefix: str, real: pd.DataFrame | None, out: Path):
             pol[c] = str(g.policy.iloc[0]).split("/")[-1]
     s = sim_reference(prefix, pol)
     L = [f"# 시뮬 vs 실물 ({prefix}, 실물 대리 환경 = 정합 동역학 + 실물 관측 방식)", "",
-         "시뮬 = 실물에서 쓰는 시드 하나의 성공/시행 (평가 격자 20곳 x 3) + Wilson 95% CI. 참고로 시드 10개 중앙값 [부트스트랩 CI].",
+         "시뮬 = 실물에서 쓰는 시드 하나의 성공/시행 (평가 격자 20곳, 결정론적 환경이라 3회 반복은 같은 결과여서 n = 20) + Wilson 95% CI. 참고로 시드 10개 중앙값 [부트스트랩 CI].",
          "gap = 시뮬 - 실물 (같은 정책). 실물 칸이 비어 있으면 아직 평가 전.", "",
          "| 조건 | 정책 시드 | 시뮬 성공/시행 | 시뮬 성공률 [CI] | 시드 10개 중앙값 [CI] | 실물 성공/시행 | 실물 성공률 [CI] | gap (시뮬-실물) |",
          "|---|---|---|---|---|---|---|---|"]
@@ -91,7 +96,7 @@ def sim_vs_real(prefix: str, real: pd.DataFrame | None, out: Path):
             rcell, rate_cell, gap = "", "", ""
         L.append(f"| {c} | {r.seed} | {r.k}/{r.n} | {r.rate:.2f} [{r.lo:.2f}, {r.hi:.2f}] | "
                  f"{r.seed_median:.2f} [{r.seed_lo:.2f}, {r.seed_hi:.2f}] | {rcell} | {rate_cell} | {gap} |")
-    L += ["", "## 실패 유형: 시뮬(실물 쓰는 시드, 60회) vs 실물", "", "| 조건 | " + " | ".join(f"{t} 시뮬/실물" for t in FTYPES) + " |",
+    L += ["", "## 실패 유형: 시뮬(실물 쓰는 시드, 위치 20곳) vs 실물", "", "| 조건 | " + " | ".join(f"{t} 시뮬/실물" for t in FTYPES) + " |",
           "|---|" + "---|" * len(FTYPES)]
     for _, r in s.iterrows():
         g = real[(real.cond == r.cond) & (~real.success)] if real is not None and r.cond in set(real.cond) else None
