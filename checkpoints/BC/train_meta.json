@@ -1,0 +1,8 @@
+{
+  "pairs": 970747,
+  "episodes": 3000,
+  "epochs": 60,
+  "final_mse": 0.06763597027415796,
+  "wall_s": 62.9,
+  "init_log_std": -2.5
+}

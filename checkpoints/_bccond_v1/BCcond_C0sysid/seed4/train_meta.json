@@ -1,0 +1,10 @@
+{
+  "demos": "data/demos/C0sysid_ik_success.npz",
+  "seed": 4,
+  "pairs": 916906,
+  "episodes": 2900,
+  "epochs": 60,
+  "final_mse": 0.06674204591311397,
+  "wall_s": 85.5,
+  "init_log_std": -2.5
+}

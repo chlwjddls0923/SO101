@@ -1,0 +1,10 @@
+{
+  "demos": "data/demos/C0raw_ik_success.npz",
+  "seed": 4,
+  "pairs": 834422,
+  "episodes": 2900,
+  "epochs": 60,
+  "final_mse": 0.04106228164110315,
+  "wall_s": 79.0,
+  "init_log_std": -2.5
+}
