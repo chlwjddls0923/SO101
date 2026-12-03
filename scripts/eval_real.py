@@ -207,6 +207,24 @@ class SimCam:
         pass
 
 
+def final_view(cam, ov, win):
+    """시행 뒤 실시간 화면으로 상자가 목표 안인지 사람이 확인 (스페이스/Enter로 넘어감). 로봇 명령 없음, 자동 판정에는 쓰지 않는다 (2026-12-03)."""
+    import cv2
+    print("  [확인] 카메라 창에서 상자 위치를 보고 스페이스를 누르세요 (그다음 터미널에서 결과 입력)", flush=True)
+    while True:
+        frame = cam.live_frame()
+        if frame is None:
+            time.sleep(0.02)
+            continue
+        d, _, _ = cam.get()
+        seen = d is not None and d.source == "camera"
+        cv2.imshow(win, ov.draw_goal(frame.copy(), d.xyz if seen else None, d.yaw if seen else None))
+        if cv2.waitKey(20) & 0xFF in (ord(" "), 13):
+            break
+    for _ in range(10):   # 남은 키 입력을 비운다 (다음 시행의 카메라 창 비상정지로 읽히지 않게)
+        cv2.waitKey(10)
+
+
 def main():
     ap = argparse.ArgumentParser()
     g = ap.add_mutually_exclusive_group(required=True)
@@ -545,6 +563,8 @@ def main():
                 gx, gy = goal_xy
                 det.tf.hint_px = ov.project(ov.box_top(gx, gy, 0.0)).mean(0)   # 최종 검출: 목표 구역 근처부터 찾기
             final_xyz, _ = cam.fresh()
+            if real:
+                final_view(cam, ov, win)
             # ---------- 판정 ----------
             q_end = np.array(log["q"][-1]) if log["q"] else q_now
             final_src = "camera"

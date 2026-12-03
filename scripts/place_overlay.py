@@ -85,6 +85,22 @@ class Overlay:
         cv2.putText(img, txt, (10, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
         return img, ok
 
+    def draw_goal(self, img, det_xyz=None, det_yaw=None):
+        """시행 뒤 목표 확인 화면. 노란 사각형 = 상자 윗면 높이에서 본 허용 범위(±2 cm): 상자 윗면의 '중심'이 이 안이면 목표 안. 파란 사각형 = 테이블 면의 같은 범위."""
+        g, t = self.goal, self.tol
+        for z, col, w in ((0.0, (255, 160, 0), 1), (2 * self.half[2], (0, 255, 255), 2)):
+            c = np.array([[g[0] + t, g[1] + t, z], [g[0] + t, g[1] - t, z], [g[0] - t, g[1] - t, z], [g[0] - t, g[1] + t, z]])
+            cv2.polylines(img, [self.project(c).astype(np.int32)], True, col, w)
+        txt = "FINAL  no detection (judge by eye)"
+        if det_xyz is not None:
+            cv2.polylines(img, [self.project(self.box_top(det_xyz[0], det_xyz[1], det_yaw)).astype(np.int32)], True, (255, 255, 255), 1)
+            cv2.circle(img, tuple(int(v) for v in self.project([det_xyz[0], det_xyz[1], 2 * self.half[2]])[0]), 4, (0, 0, 255), -1)
+            d = (np.asarray(det_xyz[:2]) - g[:2]) * 1000
+            txt = f"FINAL  box center - goal: dx {d[0]:+.0f} dy {d[1]:+.0f} mm (tol 20)"
+        cv2.rectangle(img, (0, 0), (img.shape[1], 30), (0, 0, 0), -1)
+        cv2.putText(img, txt + "   [space: continue]", (10, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+        return img
+
 
 def main():
     ap = argparse.ArgumentParser()
