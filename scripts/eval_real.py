@@ -39,6 +39,8 @@ from envs.scripted import IKSolver
 from envs.so101_pick_place import SO101PickPlaceEnv
 
 HZ = 30.0
+START_VIA_ELBOW_DEG = 24.0   # 시작 전 팔꿈치 경유 각도 (홈보다 작은 쪽)
+START_ELBOW_TOL_DEG = 1.0    # 시작 팔꿈치 허용 오차
 STALE_S = 0.15   # 이보다 오래된 카메라 검출은 "마지막 값"으로 (필터 지연 66 ms + 프레임 33 ms + 검출 ~30 ms 여유)
 CONDS = ["C0raw", "C0sysid", "C1", "C2"]
 OUT_CSV = PROJECT_ROOT / "results/real_eval/trials.csv"
@@ -402,6 +404,19 @@ def main():
                 print("  시작 검출 실패 -> 이 시행은 건너뜀")
                 continue
             safe_move(q_home, settle=0.3)   # 정책은 홈에서 시작 (시뮬 학습과 같음). 시작 검출값은 마지막 값으로 유지
+            # 시작 자세 맞춤 (2026-12-03): 팔꿈치가 큰 각도 쪽에서 홈으로 들어오면 마찰로 약 2.4도 크게 멈춘다 (12/2 80시행 중 11시행).
+            # 항상 작은 각도 쪽(24도)을 거쳐 홈으로 들어온다. 모든 조건, 모든 시행에 같게 적용. 1도 넘게 어긋나면 최대 2회 더.
+            q_via = q_home.copy()
+            q_via[2] = np.deg2rad(START_VIA_ELBOW_DEG)
+            for n_via in range(1, 4):
+                safe_move(q_via, settle=0.3)
+                safe_move(q_home, settle=0.3)
+                elbow0 = float(np.rad2deg(arm.read_q()[2]))
+                if abs(elbow0 - np.rad2deg(q_home[2])) <= START_ELBOW_TOL_DEG:
+                    break
+            start_ok = abs(elbow0 - np.rad2deg(q_home[2])) <= START_ELBOW_TOL_DEG
+            print(f"  [시작 자세] 팔꿈치 {elbow0:.1f} deg (홈 {np.rad2deg(q_home[2]):.1f}), 경유 {n_via}회"
+                  f"{'' if start_ok else '  <- 경고: 1도 넘게 어긋남 (그대로 진행, 기록에 남음)'}", flush=True)
             place_err = (start_xyz[:2] - [x, y]) * 1000
             # ---------- 정책 실행 ----------
             log = {k: [] for k in ["t", "q", "target", "action", "obj", "source", "gp", "loop_ms", "grip_raw", "src_raw", "det_age"]}
@@ -551,6 +566,7 @@ def main():
             loop = np.array(log["loop_ms"][1:]) if len(log["loop_ms"]) > 2 else np.array([np.nan])
             row = {"pos_id": pid, "cond": cond, "round": args.round, "grip_map": (args.grip_map if gmap is not None else False), "policy": f"{args.policy_prefix}_{cond}/{seed_name}", "x": x, "y": y,
                    "start_x": float(start_xyz[0]), "start_y": float(start_xyz[1]),
+                   "start_elbow_deg": elbow0, "start_via_n": n_via,
                    "start_yaw_deg": float(np.degrees(start_yaw)), "place_err_x_mm": float(place_err[0]), "place_err_y_mm": float(place_err[1]),
                    "status": status, "success_auto": success, "success": success, "failure_type": ftype or "",
                    "held_ever": bool(held_ever), "raised_ever": bool(raised_ever),

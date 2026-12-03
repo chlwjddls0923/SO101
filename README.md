@@ -202,6 +202,7 @@ bash scripts/overnight_v3.sh                                                   #
 .venv/bin/python scripts/eval_real.py --real --conds C0sysid --positions 7 12  # 첫 실물 시험 (실행 전 설명/확인)
 .venv/bin/python scripts/build_gripper_map.py --contact                            # 집게 보정표 v2 (접촉 포화) -> configs/gripper_map_v2.yaml. 12/2 본 평가는 v1(gripper_map.yaml)
 # --- 12/3 v2 보정표 재평가 (실행·판정·해석 규칙은 결과를 보기 전에 docs/success_rule.md 12/3 절에 고정) ---
+# 결과 화면의 r, q는 쓰지 않는다 (기록 없이 사라짐). 비상정지는 Enter로 기록 후 --round 2. 시작 전 팔꿈치 24도 경유가 모든 시행에 들어간다 (start_elbow_deg 열)
 .venv/bin/python scripts/place_overlay.py --pos 12                             # 사전 점검(카메라만, 팔 안 움직임): 윤곽/목표 사각형이 테이블과 맞는지, 상자가 초록으로 잡히는지
 .venv/bin/python scripts/calib_place.py --real --check                         # 보정 점검 (팔 움직임, 약 3분, 4 mm 이하면 진행) -> results/calib_checks.json
 .venv/bin/python scripts/eval_real.py --real --policy-prefix BCcond3 --conds C0sysid --positions 12 17 --grip-map configs/gripper_map_v2.yaml --tag _v2check  # 경로 확인 2시행 (표에 넣지 않음)

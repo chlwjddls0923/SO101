@@ -25,6 +25,8 @@ from envs.gripper_map import GripperMap
 RELEASE_DEG = 21.0   # 놓기 각도 (docs/success_rule.md): 상자를 쥔 각도 17.1도 + 4도 (실물 집게 눌림 폭 약 3도보다 큼). 2026-12-02 사용자 결정
 RULE_MAP = "configs/gripper_map.yaml"   # 판정 기준 보정표 = v1 (12/2 본 평가). 21도 = 실물 읽음값 15.83도. 다른 보정표로 돈 세션도 이 표로 환산해 같은 물리 각도로 판정 (2026-12-03)
 RAW_V2_EQUIV_DEG = 17.46   # 참고(민감도): 보정표 v2에서 정책이 본 값 21도에 해당하는 실물 읽음값
+REST_Z = 0.0285   # 테이블에 놓인 상자 중심 높이 (상자 높이 5.7 cm의 절반), eval_real.py rest_z와 같음
+LIFT_M = float(load_yaml("configs/task.yaml")["success"]["require_lift_m"])
 _RULE_GM = None
 
 
@@ -57,10 +59,10 @@ def release_event(z, goal, tol, ang=None):
     src, gp = z["source"], z["gp"]
     if ang is None:
         ang = np.rad2deg(z["q"][:, 5])
-    held = src == "fk_hold"
-    if not held.any():
+    lifted = (src == "fk_hold") & (gp[:, 2] - REST_Z >= LIFT_M)   # 쥐고 1 cm 이상 들어 올린 첫 스텝부터 (문서 규칙, 시뮬 판정과 같음. 2026-12-03)
+    if not lifted.any():
         return None, None, False, np.nan
-    k0 = int(np.argmax(held))
+    k0 = int(np.argmax(lifted))
     for k in range(k0, len(src)):
         if ang[k] >= RELEASE_DEG:
             p = gp[k]
