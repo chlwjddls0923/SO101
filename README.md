@@ -213,6 +213,10 @@ bash scripts/overnight_v3.sh                                                   #
 .venv/bin/python scripts/analyze_real.py --csv results/real_eval/trials_v2.csv --out results/real_eval/summary_v2  # 표 2: 12/3 세션 안에서만 검정
 .venv/bin/python scripts/success_rule_sensitivity.py --csv results/real_eval/trials_v2.csv                        # -> success_rule_sensitivity_v2.md (12/2 표를 덮어쓰지 않음)
 .venv/bin/python scripts/compare_sessions.py                                   # 12/2 대 12/3: 같은 위치끼리 나란히 + 집게 지표 -> results/real_eval/session_compare.md
+.venv/bin/python scripts/summarize_1203.py                                     # 12/3 세션 표 (C0 기준점 포함, 치우침 보정 있음/없음) -> results/real_eval/session_1203.md
+.venv/bin/python scripts/plot_real_failures.py                                 # 보고서 그림: 실패 유형, 놓은 순간 위치 오차
+.venv/bin/python scripts/eval_epoch_c2env.py --jobs 8                          # 시뮬: 고른 에폭 대 60에폭, 최종 정책의 C2 환경 평가 -> results/epoch_c2env.md
+# 정책 체크포인트(BC 계열)는 독립 브랜치 topic-b-checkpoints: git fetch origin topic-b-checkpoints && git archive origin/topic-b-checkpoints checkpoints | tar x
 .venv/bin/python scripts/merge_final_trials.py                                 # (원자료 묶음, session 열 포함. 조건 간 검정에는 쓰지 않음) -> trials_final.csv
 .venv/bin/python scripts/sim_held_offset.py --conds BCcond3_C2 --tag _C2        # 시뮬: 쥔 동안 집게 읽음값 오차 민감도 (시드 10개) -> results/held_offset_C2.csv
 .venv/bin/python scripts/eval_sim_release_rule.py --conds BCcond3_C2 --tag _C2  # 시뮬: 실물과 같은 21도 놓기 규칙으로 평가 -> results/sim_release_rule_C2.csv
