@@ -59,5 +59,24 @@
       2.64,
       0.5
     ]
+  },
+  {
+    "date": "2026-12-03 15:04",
+    "det_minus_release_mm": [
+      1.47,
+      -2.64
+    ],
+    "norm_mm": 3.0216717227389216,
+    "ok": true,
+    "release_grasp_point_m": [
+      0.19391,
+      0.0008,
+      0.02611
+    ],
+    "method": "check-regrasp",
+    "user_insert_mm": [
+      0.64,
+      0.25
+    ]
   }
 ]
