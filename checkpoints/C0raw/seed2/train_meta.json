@@ -1,0 +1,129 @@
+{
+  "cond": "C0raw",
+  "seed": 2,
+  "dr_config": "configs/dr/c0.yaml",
+  "task_config": "configs/task_raw.yaml",
+  "init": "checkpoints/BC",
+  "timesteps": 2002944,
+  "wall_s": 462.7,
+  "steps_per_s": 4328.4,
+  "val_success_history": [
+    [
+      0,
+      0.0
+    ],
+    [
+      100000,
+      0.0
+    ],
+    [
+      200000,
+      0.0
+    ],
+    [
+      300000,
+      0.63
+    ],
+    [
+      400000,
+      0.75
+    ],
+    [
+      500000,
+      0.78
+    ],
+    [
+      600000,
+      0.79
+    ],
+    [
+      700000,
+      0.8
+    ],
+    [
+      800000,
+      0.82
+    ],
+    [
+      900000,
+      0.8
+    ],
+    [
+      1000000,
+      0.77
+    ],
+    [
+      1100000,
+      0.74
+    ],
+    [
+      1200000,
+      0.84
+    ],
+    [
+      1300000,
+      0.86
+    ],
+    [
+      1400000,
+      0.83
+    ],
+    [
+      1500000,
+      0.85
+    ],
+    [
+      1600000,
+      0.86
+    ],
+    [
+      1700000,
+      0.84
+    ],
+    [
+      1800000,
+      0.84
+    ],
+    [
+      1900000,
+      0.85
+    ],
+    [
+      2000000,
+      0.85
+    ]
+  ],
+  "val_episodes": 100,
+  "selected": {
+    "step": 1300000,
+    "val_success": 0.86
+  },
+  "curriculum": null,
+  "ppo": {
+    "learning_rate": 3e-05,
+    "target_kl": 0.01,
+    "n_steps": 512,
+    "batch_size": 1024,
+    "n_epochs": 10,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "clip_range": 0.1,
+    "ent_coef": 0.0,
+    "vf_coef": 0.5,
+    "max_grad_norm": 0.5,
+    "policy_kwargs": {
+      "net_arch": {
+        "pi": [
+          256,
+          256
+        ],
+        "vf": [
+          256,
+          256
+        ]
+      },
+      "log_std_init": -2.5
+    }
+  },
+  "last_ep_success_mean": 0.77
+}
