@@ -1,0 +1,3 @@
+pos_id,cond,status,old_success,rule_success,rule_failure_type,release_t_s,release_xy_err_mm,release_height_mm,script_release,changed,log
+12,C0sysid,success_online,True,True,,10.09,"[-1.5, -1.3]",29.4,False,False,r1_pos12_C0sysid_1203_140331
+17,C0sysid,success_online,True,True,,18.57,"[-1.3, -1.5]",29.4,False,False,r1_pos17_C0sysid_1203_140449
