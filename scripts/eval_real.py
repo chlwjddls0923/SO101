@@ -207,6 +207,18 @@ class SimCam:
         pass
 
 
+DESK_ROW, DESK_COL = 340, 1080   # 1280x720 화면에서 책상만 남기는 범위 (이 행 아래, 이 열 왼쪽). 2026-12-03 설치 기준
+CROP_VIEW = False                # --crop-view: 시연 촬영용. 화면 표시만 자르고 검출/제어는 원본 프레임을 쓴다
+
+
+def show(win, img):
+    import cv2
+    if CROP_VIEW:
+        img = np.vstack([img[:30, :DESK_COL], img[DESK_ROW:, :DESK_COL]])   # 글자 줄 + 책상
+        img = cv2.resize(img, None, fx=1.4, fy=1.4)
+    cv2.imshow(win, img)
+
+
 def final_view(cam, ov, win):
     """시행 뒤 실시간 화면으로 상자가 목표 안인지 사람이 확인 (스페이스/Enter로 넘어감). 로봇 명령 없음, 자동 판정에는 쓰지 않는다 (2026-12-03)."""
     import cv2
@@ -218,7 +230,7 @@ def final_view(cam, ov, win):
             continue
         d, _, _ = cam.get()
         seen = d is not None and d.source == "camera"
-        cv2.imshow(win, ov.draw_goal(frame.copy(), d.xyz if seen else None, d.yaw if seen else None))
+        show(win, ov.draw_goal(frame.copy(), d.xyz if seen else None, d.yaw if seen else None))
         if cv2.waitKey(20) & 0xFF in (ord(" "), 13):
             break
     for _ in range(10):   # 남은 키 입력을 비운다 (다음 시행의 카메라 창 비상정지로 읽히지 않게)
@@ -240,6 +252,7 @@ def main():
     ap.add_argument("--no-grip-map", action="store_true", help="집게 읽음값 보정 끄기 (2026-12-02 이전 방식, 비교용)")
     ap.add_argument("--grip-map", default="configs/gripper_map.yaml", help="집게 보정표 (v1: gripper_map.yaml = 12/2 본 평가, v2: gripper_map_v2.yaml = 접촉 포화)")
     ap.add_argument("--tag", default="", help="출력 파일 접미사 (시험용: _test)")
+    ap.add_argument("--crop-view", action="store_true", help="시연 촬영용: 화면에 책상만 표시하고 정책 실행 중에도 실시간 표시 (본 평가에는 쓰지 않음)")
     ap.add_argument("--rehearse", action="store_true", help="--dry-run에서 실물과 같은 터미널 확인/라벨 수정/비상정지 경로를 켬")
     ap.add_argument("--answers", nargs="*", default=None, help="리허설 자동 응답(터미널 입력 대신 차례로 사용). 예: \"\" s \"f grasp\" r")
     ap.add_argument("--inject-estop", nargs=2, type=int, default=None, metavar=("TRIAL", "STEP"),
@@ -249,6 +262,8 @@ def main():
     if args.rehearse and real:
         raise SystemExit("--rehearse는 --dry-run에서만 씁니다")
     interactive = real or args.rehearse
+    global CROP_VIEW
+    CROP_VIEW = args.crop_view
     answers = list(args.answers) if args.answers is not None else None
 
     def ask(prompt):
@@ -404,7 +419,7 @@ def main():
                         continue
                     img, ok = ov.draw(frame.copy(), pid, None if d is None or d.source != "camera" else d.xyz,
                                       None if d is None or d.source != "camera" else d.yaw)
-                    cv2.imshow(win, img)
+                    show(win, img)
                     key = cv2.waitKey(20) & 0xFF
                     if key == ord("q") or (key == ord(" ") and ok) or key == ord("f"):   # f: 초록이 아니어도 강제 시작
                         break
@@ -510,6 +525,11 @@ def main():
                             status = "released"
                             break
                     if real:
+                        if CROP_VIEW and step % 3 == 0 and cam.live_frame() is not None:   # 시연 촬영용: 정책 실행 중에도 실시간 화면 (10 Hz)
+                            live = cam.live_frame().copy()
+                            live[:30] = 0
+                            cv2.putText(live, f"DEMO  {cond}  t {t0 - t_ep:4.1f} s", (10, 21), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+                            show(win, live)
                         if cv2.waitKey(1) & 0xFF != 255:
                             raise KeyboardInterrupt("E-STOP (카메라 창 키)")
                         dt_used = time.perf_counter() - t0
